@@ -1,4 +1,16 @@
 # RMRP Wiki - Static Site
-* .env
-* node_modules/
-* .DS_Store
+.env
+node_modules/
+.DS_Store
+
+# Local scratch/test files (not part of the site)
+check.txt
+check2.txt
+hello.txt
+t.txt
+test.css
+test.txt
+test2.txt
+test3.txt
+testwrite.txt
+js/test.js
