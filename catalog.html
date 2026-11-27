@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Каталог — RMRP WIKI</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <a href="index.html" class="logo">RMRP WIKI</a>
+    <nav class="nav">
+      <a href="factions.html">Фракции</a>
+      <a href="laws.html">Законы</a>
+      <a href="jobs.html">Работы</a>
+      <a href="catalog.html" class="active">Каталог</a>
+      <a href="https://forum.rmrp.ru" target="_blank">Форум</a>
+    </nav>
+    <div class="auth-slot" id="authSlot"></div>
+  </div>
+</header>
+
+<main class="main">
+  <h1 class="section-title" style="margin-bottom:2rem">Каталог <span>RMRP</span></h1>
+
+  <div class="tabs" id="catalogTabs">
+    <button class="tab-btn active" data-tab="transport">&#128663; Транспорт</button>
+    <button class="tab-btn" data-tab="property">&#127968; Имущество</button>
+    <button class="tab-btn" data-tab="items">&#128230; Предметы</button>
+  </div>
+
+  <div class="tab-content active" id="tab-transport">
+    <div class="faction-grid" id="transportGrid"></div>
+  </div>
+  <div class="tab-content" id="tab-property">
+    <div class="faction-grid" id="propertyGrid"></div>
+  </div>
+  <div class="tab-content" id="tab-items">
+    <div class="faction-grid" id="itemsGrid"></div>
+  </div>
+</main>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">&times;</button>
+    <h2 id="modalTitle"></h2>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>&copy; 2026 RMRP WIKI. Фан-проект, не связан с администрацией RMRP.</p>
+  <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/auth.js"></script>
+</body>
+</html>

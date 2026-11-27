@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RMRP WIKI — База знаний</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <a href="index.html" class="logo">RMRP WIKI</a>
+    <nav class="nav">
+      <a href="factions.html">Фракции</a>
+      <a href="laws.html">Законы</a>
+      <a href="jobs.html">Работы</a>
+      <a href="catalog.html">Каталог</a>
+      <a href="https://forum.rmrp.ru" target="_blank">Форум</a>
+    </nav>
+    <div class="auth-slot" id="authSlot"></div>
+  </div>
+</header>
+
+<main class="main">
+  <div class="hero">
+    <h1>RMRP WIKI</h1>
+    <p>Неофициальная база знаний по GTA 5 RP проекту RMRP: фракции, законы, работы и каталог</p>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="Поиск по wiki..." autocomplete="off">
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Разделы <span>wiki</span></h2>
+    <div class="cards">
+      <a href="factions.html" class="card">
+        <div class="card-icon gov">&#9878;</div>
+        <h3>Фракции</h3>
+        <p>Государственные и криминальные организации, семьи. Правила, требования, Discord</p>
+      </a>
+      <a href="laws.html" class="card">
+        <div class="card-icon law">&#9878;</div>
+        <h3>Законы</h3>
+        <p>Законодательство, УК, КоАП, федеральные законы и постановления</p>
+      </a>
+      <a href="jobs.html" class="card">
+        <div class="card-icon jobs">&#9878;</div>
+        <h3>Работы</h3>
+        <p>Список доступных работ, требования, зарплата, график</p>
+      </a>
+      <a href="catalog.html" class="card">
+        <div class="card-icon map">&#9878;</div>
+        <h3>Каталог</h3>
+        <p>Транспорт, имущество и игровые возможности в одном справочнике</p>
+      </a>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Быстрый доступ</h2>
+    <div class="cards">
+      <a href="factions.html?tab=gov" class="card">
+        <div class="card-icon gov">&#9878;</div>
+        <h3>Государственные структуры</h3>
+        <p>Правительство, МВД, ФСБ, ФСИН, Росгвардия, Армия, Суд, Прокуратура</p>
+      </a>
+      <a href="factions.html?tab=crim" class="card">
+        <div class="card-icon crim">&#9878;</div>
+        <h3>Криминальные организации</h3>
+        <p>ЧОП Синдикат, Бакшиш, Белозерские, Ночные Волки</p>
+      </a>
+      <a href="factions.html?tab=family" class="card">
+        <div class="card-icon family">&#9878;</div>
+        <h3>Семьи</h3>
+        <p>Неофициальные организации и семьи сервера</p>
+      </a>
+      <a href="https://zakon.rmrp-wiki.ru" target="_blank" class="card">
+        <div class="card-icon law">&#9878;</div>
+        <h3>Памятка по законам</h3>
+        <p>Быстрая справка по законодательству RMRP</p>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 RMRP WIKI. Фан-проект, не связан с администрацией RMRP.</p>
+  <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/auth.js"></script>
+</body>
+</html>

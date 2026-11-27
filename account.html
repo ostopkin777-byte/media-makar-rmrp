@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Аккаунт — RMRP WIKI</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <a href="index.html" class="logo">RMRP WIKI</a>
+    <nav class="nav">
+      <a href="factions.html">Фракции</a>
+      <a href="laws.html">Законы</a>
+      <a href="jobs.html">Работы</a>
+      <a href="catalog.html">Каталог</a>
+      <a href="https://forum.rmrp.ru" target="_blank">Форум</a>
+    </nav>
+    <div class="auth-slot" id="authSlot"></div>
+  </div>
+</header>
+
+<main class="main">
+  <section class="auth-page">
+
+    <!-- Login -->
+    <div id="loginView">
+      <h1>Вход</h1>
+      <p class="auth-sub">Войдите в аккаунт RMRP WIKI</p>
+      <form id="loginForm" autocomplete="on">
+        <div class="form-group">
+          <label for="loginUsername">Логин</label>
+          <input class="input" id="loginUsername" name="username" type="text"
+                 placeholder="Ваш логин" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Пароль</label>
+          <input class="input" id="loginPassword" name="password" type="password"
+                 placeholder="••••••" autocomplete="current-password" required>
+        </div>
+        <p class="form-msg" id="loginMsg"></p>
+        <button class="btn" type="submit">Войти</button>
+      </form>
+      <p class="auth-switch">Нет аккаунта?
+        <button type="button" id="toRegister">Зарегистрироваться</button>
+      </p>
+    </div>
+
+    <!-- Register -->
+    <div id="registerView" hidden>
+      <h1>Регистрация</h1>
+      <p class="auth-sub">Создайте аккаунт RMRP WIKI</p>
+      <form id="registerForm" autocomplete="on">
+        <div class="form-group">
+          <label for="regUsername">Логин</label>
+          <input class="input" id="regUsername" name="username" type="text"
+                 placeholder="Латиница, цифры, _ . -" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label for="regEmail">E-mail (необязательно)</label>
+          <input class="input" id="regEmail" name="email" type="email"
+                 placeholder="you@example.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Пароль</label>
+          <input class="input" id="regPassword" name="password" type="password"
+                 placeholder="Минимум 6 символов" autocomplete="new-password" required>
+        </div>
+        <div class="form-group">
+          <label for="regPassword2">Повторите пароль</label>
+          <input class="input" id="regPassword2" name="password2" type="password"
+                 placeholder="Повторите пароль" autocomplete="new-password" required>
+        </div>
+        <p class="form-msg" id="registerMsg"></p>
+        <button class="btn" type="submit">Создать аккаунт</button>
+      </form>
+      <p class="auth-switch">Уже есть аккаунт?
+        <button type="button" id="toLogin">Войти</button>
+      </p>
+    </div>
+
+    <!-- Profile -->
+    <div id="profileView" class="profile" hidden></div>
+
+  </section>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 RMRP WIKI. Фан-проект, не связан с администрацией RMRP.</p>
+  <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
+</footer>
+
+<script src="js/auth.js"></script>
+<script>
+  (function () {
+    const loginView = document.getElementById("loginView");
+    const registerView = document.getElementById("registerView");
+    const profileView = document.getElementById("profileView");
+    const loginMsg = document.getElementById("loginMsg");
+    const registerMsg = document.getElementById("registerMsg");
+
+    function show(view) {
+      loginView.hidden = view !== "login";
+      registerView.hidden = view !== "register";
+      profileView.hidden = view !== "profile";
+    }
+
+    function fmtDate(ts) {
+      if (!ts) return "—";
+      return new Date(ts).toLocaleDateString("ru-RU", {
+        day: "2-digit", month: "long", year: "numeric"
+      });
+    }
+
+    function renderProfile() {
+      const user = window.Auth.current();
+      if (!user) { show("login"); return; }
+      const initial = (user.username || "?").charAt(0).toUpperCase();
+      profileView.innerHTML =
+        '<div class="avatar">' + initial + "</div>" +
+        "<h2>" + user.username + "</h2>" +
+        '<p class="profile-email">' + (user.email || "E-mail не указан") + "</p>" +
+        '<div class="profile-stats">' +
+          '<div class="stat"><b>' + fmtDate(user.created) + "</b><span>Дата регистрации</span></div>" +
+          '<div class="stat"><b>' + fmtDate(user.lastLogin) + "</b><span>Последний вход</span></div>" +
+          '<div class="stat"><b>Активен</b><span>Статус</span></div>' +
+        "</div>" +
+        '<button class="btn btn-ghost" id="logoutBtn">Выйти из аккаунта</button>';
+      show("profile");
+
+      document.getElementById("logoutBtn").addEventListener("click", function () {
+        window.Auth.logout();
+        window.showToast("Вы вышли из аккаунта");
+        renderProfile();
+      });
+    }
+
+    document.getElementById("toRegister").addEventListener("click", () => show("register"));
+    document.getElementById("toLogin").addEventListener("click", () => show("login"));
+
+    document.getElementById("loginForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      loginMsg.textContent = "";
+      loginMsg.classList.remove("ok");
+      const username = document.getElementById("loginUsername").value;
+      const password = document.getElementById("loginPassword").value;
+      try {
+        await window.Auth.login({ username, password });
+        window.showToast("С возвращением!");
+        this.reset();
+        renderProfile();
+      } catch (err) {
+        loginMsg.textContent = err.message;
+      }
+    });
+
+    document.getElementById("registerForm").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      registerMsg.textContent = "";
+      registerMsg.classList.remove("ok");
+      const username = document.getElementById("regUsername").value;
+      const email = document.getElementById("regEmail").value;
+      const password = document.getElementById("regPassword").value;
+      const password2 = document.getElementById("regPassword2").value;
+
+      if (password !== password2) {
+        registerMsg.textContent = "Пароли не совпадают";
+        return;
+      }
+      try {
+        await window.Auth.register({ username, email, password });
+        window.showToast("Аккаунт создан!");
+        this.reset();
+        renderProfile();
+      } catch (err) {
+        registerMsg.textContent = err.message;
+      }
+    });
+
+    // Build the header widget immediately, then show the right view.
+    document.addEventListener("DOMContentLoaded", renderProfile);
+    renderProfile();
+  })();
+</script>
+</body>
+</html>
