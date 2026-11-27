@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Законы — RMRP WIKI</title>
+<title>Памятка по законам — RMRP WIKI</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -23,27 +23,21 @@
 </header>
 
 <main class="main">
-  <h1 class="section-title" style="margin-bottom:2rem">Законодательство <span>RMRP</span></h1>
+  <h1 class="section-title" style="margin-bottom:1rem">Памятка по законам <span>RMRP</span></h1>
+  <p style="color:var(--muted);margin:0 0 1.75rem;font-size:.95rem">
+    71 статья УК РФ и 84 статьи КоАП РФ — поиск по номеру, названию или ключевым словам
+  </p>
+
+  <div class="search-box" style="max-width:100%;margin-bottom:1.75rem">
+    <input type="text" id="lawSearch" placeholder="Поиск: 158, кража, 9.4, хулиганство…" autocomplete="off">
+  </div>
 
   <div class="tabs" id="lawTabs">
-    <button class="tab-btn active" data-tab="constitution">&#9878; Конституция</button>
-    <button class="tab-btn" data-tab="uk">&#9878; Уголовный кодекс</button>
-    <button class="tab-btn" data-tab="kap">&#9878; КоАП</button>
-    <button class="tab-btn" data-tab="fz">&#9878; Федеральные законы</button>
+    <button class="tab-btn active" data-code="uk">&#9878; Уголовный кодекс</button>
+    <button class="tab-btn" data-code="koap">&#9878; КоАП РФ</button>
   </div>
 
-  <div class="tab-content active" id="tab-constitution">
-    <div class="law-list" id="constitutionList"></div>
-  </div>
-  <div class="tab-content" id="tab-uk">
-    <div class="law-list" id="ukList"></div>
-  </div>
-  <div class="tab-content" id="tab-kap">
-    <div class="law-list" id="kapList"></div>
-  </div>
-  <div class="tab-content" id="tab-fz">
-    <div class="law-list" id="fzList"></div>
-  </div>
+  <div id="lawContent"></div>
 </main>
 
 <div class="modal-overlay" id="modalOverlay">
@@ -59,9 +53,108 @@
   <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
 </footer>
 
-<script src="js/data.js"></script>
-<script src="js/app.js"></script>
-<script src="js/laws.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/zakon-data.js"></script>
+<script>
+(function() {
+  "use strict";
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function penaltyUK(p) {
+    const a = [];
+    if (p.years) a.push((p.ymin ? p.ymin + '–' : '') + p.years + ' г.');
+    if (p.fine != null) a.push('штраф до ' + Number(p.fine).toLocaleString('ru-RU') + ' ₽');
+    return a.length ? a.join(' / ') : '—';
+  }
+  function penaltyKO(p) {
+    const a = [];
+    if (p.fine != null) {
+      a.push(Array.isArray(p.fine)
+        ? 'штраф ' + p.fine[0].toLocaleString('ru-RU') + '–' + p.fine[1].toLocaleString('ru-RU') + ' ₽'
+        : 'штраф ' + Number(p.fine).toLocaleString('ru-RU') + ' ₽');
+    }
+    if (p.arrest) a.push('арест ' + p.arrest + ' сут.');
+    if (p.lic) a.push('лишение прав');
+    return a.length ? a.join(' / ') : '—';
+  }
+  function stars(s) { return s ? ' · розыск ' + '★'.repeat(s) : ''; }
+
+  const content = document.getElementById('lawContent');
+  let code = 'uk';
+
+  function render(filter) {
+    const items = window.ZAKON[code];
+    if (!items) { content.innerHTML = '<p>Нет данных</p>'; return; }
+    const q = (filter || '').toLowerCase().trim();
+    let html = '';
+
+    items.forEach(ch => {
+      const artHTML = ch.articles.map(art => {
+        const artMatch = !q || art.num.includes(q) || art.title.toLowerCase().includes(q) || (art.tags || '').toLowerCase().includes(q);
+        const partsHTML = art.parts.map(p => {
+          const pMatch = !q || p.num.includes(q) || p.desc.toLowerCase().includes(q);
+          if (q && !artMatch && !pMatch) return '';
+          const pen = code === 'uk' ? penaltyUK(p) : penaltyKO(p);
+          const extra = code === 'uk' ? stars(p.stars) : '';
+          const note = p.note ? ' <i class="law-note">(' + esc(p.note) + ')</i>' : '';
+          return '<div class="law-part">' +
+            '<span class="law-part-num">' + esc(p.num) + '</span>' +
+            '<span class="law-part-desc">' + esc(p.desc) + note + '</span>' +
+            '<span class="law-part-pen">' + pen + extra + '</span>' +
+            '</div>';
+        }).join('');
+        if (q && !artMatch && !partsHTML) return '';
+        return '<div class="law-article">' +
+          '<div class="law-article-head" data-art="' + esc(art.num) + '">' +
+          '<span class="law-article-num ' + code + '">' + esc(art.num) + '</span>' +
+          '<span class="law-article-title">' + esc(art.title) + '</span>' +
+          '<span class="law-article-arrow">&#8594;</span>' +
+          '</div>' +
+          '<div class="law-article-parts">' + partsHTML + '</div>' +
+          '</div>';
+      }).join('');
+
+      if (artHTML) {
+        html += '<div class="law-chapter">' +
+          '<div class="law-chapter-title">' + esc(ch.chapter) + '</div>' +
+          '<div class="law-articles">' + artHTML + '</div></div>';
+      }
+    });
+
+    content.innerHTML = html || '<div class="law-empty"><p>Ничего не найдено по запросу «' + esc(filter) + '»</p><p style="font-size:.85rem">Попробуйте номер статьи, название или ключевое слово</p></div>';
+    bindHeads();
+  }
+
+  function bindHeads() {
+    content.querySelectorAll('.law-article-head').forEach(h => {
+      h.addEventListener('click', function() {
+        this.parentElement.classList.toggle('open');
+      });
+    });
+  }
+
+  document.querySelectorAll('#lawTabs .tab-btn').forEach(b => {
+    b.addEventListener('click', function() {
+      document.querySelectorAll('#lawTabs .tab-btn').forEach(x => x.classList.remove('active'));
+      this.classList.add('active');
+      code = this.dataset.code;
+      render(document.getElementById('lawSearch').value);
+    });
+  });
+
+  const overlay = document.getElementById('modalOverlay');
+  const closeBtn = document.getElementById('modalClose');
+  if (closeBtn) closeBtn.addEventListener('click', () => overlay.classList.remove('active'));
+  if (overlay) overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('active'); });
+
+  let t;
+  document.getElementById('lawSearch').addEventListener('input', function() {
+    clearTimeout(t);
+    t = setTimeout(() => render(this.value), 220);
+  });
+
+  render('');
+})();
+</script>
 </body>
 </html>

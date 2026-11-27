@@ -430,6 +430,86 @@ img { max-width: 100%; display: block; }
 .law-arrow { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
 .law-item:hover .law-arrow { transform: translateX(4px); color: var(--text); }
 
+/* Памятка по законам (УК / КоАП) */
+.law-chapter { margin-bottom: 1.75rem; }
+.law-chapter-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+  padding-left: 0.25rem;
+}
+.law-articles { display: flex; flex-direction: column; gap: 0.5rem; }
+
+.law-article {
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.law-article:hover { border-color: var(--border-strong); }
+
+.law-article-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.85rem 1.1rem;
+  cursor: pointer;
+}
+.law-article-num {
+  flex: none;
+  min-width: 56px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  text-align: center;
+  padding: 0.28rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(124, 92, 255, 0.12);
+}
+.law-article-num.uk { color: var(--gov); background: rgba(79, 140, 255, 0.14); }
+.law-article-num.koap { color: var(--crim); background: rgba(255, 92, 122, 0.14); }
+.law-article-title { font-weight: 600; font-size: 0.96rem; }
+.law-article-arrow { margin-left: auto; color: var(--muted); transition: transform 0.2s ease; }
+.law-article:hover .law-article-arrow { transform: translateX(4px); color: var(--text); }
+
+.law-article-parts {
+  display: none;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.25rem 1.1rem 0.9rem;
+}
+.law-article.open .law-article-parts { display: flex; }
+.law-article.open .law-article-arrow { transform: rotate(90deg); color: var(--accent-2); }
+
+.law-part {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 0.85rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-top: 1px dashed var(--border);
+}
+.law-part-num { font-weight: 700; font-size: 0.82rem; color: var(--accent-2); }
+.law-part-desc { color: var(--text); font-size: 0.9rem; }
+.law-part-pen { font-size: 0.82rem; font-weight: 600; color: var(--family); white-space: nowrap; text-align: right; }
+.law-note { color: var(--muted); font-size: 0.82rem; }
+
+.law-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--muted);
+}
+.law-empty p:first-child { font-size: 1.05rem; color: var(--text); margin-bottom: 0.5rem; }
+
+@media (max-width: 560px) {
+  .law-part { grid-template-columns: 1fr; gap: 0.15rem; }
+  .law-part-pen { text-align: left; }
+  .law-article-num { min-width: 46px; }
+}
+
 /* ==========================================================================
    Modal
    ========================================================================== */
