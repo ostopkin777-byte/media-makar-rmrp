@@ -16,6 +16,7 @@
       <a href="laws.html">Законы</a>
       <a href="jobs.html">Работы</a>
       <a href="catalog.html">Каталог</a>
+      <a href="news.html">Новости</a>
       <a href="https://forum.rmrp.ru" target="_blank">Форум</a>
     </nav>
     <div class="auth-slot" id="authSlot"></div>
@@ -118,17 +119,43 @@
       const user = window.Auth.current();
       if (!user) { show("login"); return; }
       const initial = (user.username || "?").charAt(0).toUpperCase();
+      const role = window.Auth.roleInfo(user.role);
+      const roleOptions = window.Auth.roles().map(function (r) {
+        return '<option value="' + r.name + '"' + (r.name === user.role ? " selected" : "") + ">" +
+          r.icon + " " + r.name + "</option>";
+      }).join("");
+
       profileView.innerHTML =
         '<div class="avatar">' + initial + "</div>" +
         "<h2>" + user.username + "</h2>" +
         '<p class="profile-email">' + (user.email || "E-mail не указан") + "</p>" +
+        '<div class="role-badge" style="--rc:' + role.color + '">' +
+          '<span class="role-badge-icon">' + role.icon + "</span>" +
+          '<span class="role-badge-name">' + role.name + "</span>" +
+        "</div>" +
         '<div class="profile-stats">' +
           '<div class="stat"><b>' + fmtDate(user.created) + "</b><span>Дата регистрации</span></div>" +
           '<div class="stat"><b>' + fmtDate(user.lastLogin) + "</b><span>Последний вход</span></div>" +
           '<div class="stat"><b>Активен</b><span>Статус</span></div>' +
         "</div>" +
-        '<button class="btn btn-ghost" id="logoutBtn">Выйти из аккаунта</button>';
+        '<div class="role-picker">' +
+          '<label for="roleSelect">Ваша должность</label>' +
+          '<select class="input" id="roleSelect">' + roleOptions + "</select>" +
+        "</div>" +
+        '<button class="btn" id="saveRoleBtn">Сохранить должность</button>' +
+        '<button class="btn btn-ghost" id="logoutBtn" style="margin-top:.6rem">Выйти из аккаунта</button>';
       show("profile");
+
+      document.getElementById("saveRoleBtn").addEventListener("click", function () {
+        const val = document.getElementById("roleSelect").value;
+        try {
+          window.Auth.setRole(val);
+          window.showToast("Должность обновлена: " + val);
+          renderProfile();
+        } catch (err) {
+          window.showToast(err.message);
+        }
+      });
 
       document.getElementById("logoutBtn").addEventListener("click", function () {
         window.Auth.logout();

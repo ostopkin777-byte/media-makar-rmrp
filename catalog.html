@@ -16,6 +16,7 @@
       <a href="laws.html">Законы</a>
       <a href="jobs.html">Работы</a>
       <a href="catalog.html" class="active">Каталог</a>
+      <a href="news.html">Новости</a>
       <a href="https://forum.rmrp.ru" target="_blank">Форум</a>
     </nav>
     <div class="auth-slot" id="authSlot"></div>
@@ -23,7 +24,12 @@
 </header>
 
 <main class="main">
-  <h1 class="section-title" style="margin-bottom:2rem">Каталог <span>RMRP</span></h1>
+  <h1 class="section-title" style="margin-bottom:1rem">Каталог <span>RMRP</span></h1>
+  <p style="color:var(--muted);margin:0 0 1.5rem;font-size:.95rem">Транспорт, имущество и предметы в одном справочнике</p>
+
+  <div class="search-box" style="max-width:100%;margin-bottom:1.25rem">
+    <input type="text" id="catalogSearch" placeholder="Поиск: Camry, вертолёт, квартира…" autocomplete="off">
+  </div>
 
   <div class="tabs" id="catalogTabs">
     <button class="tab-btn active" data-tab="transport">&#128663; Транспорт</button>
@@ -31,14 +37,16 @@
     <button class="tab-btn" data-tab="items">&#128230; Предметы</button>
   </div>
 
+  <div class="filter-chips" id="filterChips"></div>
+
   <div class="tab-content active" id="tab-transport">
-    <div class="faction-grid" id="transportGrid"></div>
+    <div class="catalog-grid" id="transportGrid"></div>
   </div>
   <div class="tab-content" id="tab-property">
-    <div class="faction-grid" id="propertyGrid"></div>
+    <div class="catalog-grid" id="propertyGrid"></div>
   </div>
   <div class="tab-content" id="tab-items">
-    <div class="faction-grid" id="itemsGrid"></div>
+    <div class="catalog-grid" id="itemsGrid"></div>
   </div>
 </main>
 

@@ -9,6 +9,27 @@
   const USERS_KEY = "rmrp_users";
   const SESSION_KEY = "rmrp_session";
 
+  // Available positions (roles) for profiles
+  const ROLES = [
+    { name: "Гражданский", icon: "👤", color: "#98a1b3" },
+    { name: "Медик", icon: "🩺", color: "#34d399" },
+    { name: "Механик", icon: "🔧", color: "#ffb347" },
+    { name: "Полиция", icon: "🛡️", color: "#4f8cff" },
+    { name: "ГИБДД", icon: "🚔", color: "#4f8cff" },
+    { name: "ФСБ", icon: "🏛️", color: "#a78bfa" },
+    { name: "Росгвардия", icon: "⚔️", color: "#a78bfa" },
+    { name: "Армия", icon: "🎖️", color: "#6b7280" },
+    { name: "Криминал", icon: "🗡️", color: "#ff5c7a" },
+    { name: "Таксист", icon: "🚕", color: "#fbbf24" },
+    { name: "Бизнесмен", icon: "💼", color: "#22d3ee" },
+    { name: "Пилот", icon: "✈️", color: "#38bdf8" },
+  ];
+  const DEFAULT_ROLE = "Гражданский";
+
+  function roleInfo(name) {
+    return ROLES.find((r) => r.name === name) || ROLES[0];
+  }
+
   // ---------- storage helpers ----------
   function readUsers() {
     try {
@@ -68,7 +89,11 @@
     const name = getCurrentUsername();
     if (!name) return null;
     const users = readUsers();
-    return users[name] || null;
+    const user = users[name];
+    if (!user) return null;
+    // migrate old users without role
+    if (!user.role) user.role = DEFAULT_ROLE;
+    return user;
   }
 
   // ---------- public API ----------
@@ -105,6 +130,7 @@
         email,
         salt,
         hash,
+        role: DEFAULT_ROLE,
         created: Date.now(),
         lastLogin: Date.now(),
       };
@@ -131,6 +157,26 @@
 
     logout() {
       localStorage.removeItem(SESSION_KEY);
+    },
+
+    setRole(role) {
+      const key = getCurrentUsername();
+      if (!key) throw new Error("Вы не авторизованы");
+      if (!ROLES.some((r) => r.name === role)) throw new Error("Неизвестная должность");
+      const users = readUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+      users[key].role = role;
+      writeUsers(users);
+      buildAuthWidget();
+      return users[key];
+    },
+
+    roles() {
+      return ROLES.slice();
+    },
+
+    roleInfo(name) {
+      return roleInfo(name);
     },
   };
 
@@ -167,10 +213,12 @@
     const user = Auth.current();
     if (user) {
       const initial = (user.username || "?").charAt(0).toUpperCase();
+      const role = roleInfo(user.role);
       slot.innerHTML =
-        '<a class="auth-user" href="account.html" title="Мой профиль">' +
+        '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
         '<span class="avatar">' + escapeHtml(initial) + "</span>" +
         '<span class="auth-name">' + escapeHtml(user.username) + "</span>" +
+        '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
         "</a>";
     } else {
       slot.innerHTML =
