@@ -1,4 +1,4 @@
-// RMRP WIKI — client-side account system (localStorage)
+// MEDIA MAKAR — client-side account system (localStorage)
 // Passwords are stored as salted SHA-256 hashes, never in plain text.
 // NOTE: this is a front-end demo auth. Real multi-device accounts need a backend
 // (Firebase Auth / Supabase). Everything below works fully offline in one browser.
@@ -28,6 +28,39 @@
 
   function roleInfo(name) {
     return ROLES.find((r) => r.name === name) || ROLES[0];
+  }
+
+  // ---------- password rules ----------
+  // A "strong" password must satisfy ALL of these rules.
+  const PASSWORD_RULES = [
+    { id: "length", label: "Минимум 8 символов", test: (p) => p.length >= 8 },
+    { id: "lower", label: "Строчная буква (a-z)", test: (p) => /[a-z]/.test(p) },
+    { id: "upper", label: "Заглавная буква (A-Z)", test: (p) => /[A-Z]/.test(p) },
+    { id: "digit", label: "Цифра (0-9)", test: (p) => /[0-9]/.test(p) },
+    { id: "special", label: "Спецсимвол (!@#$…)", test: (p) => /[^A-Za-z0-9]/.test(p) },
+  ];
+
+  function passwordChecks(password) {
+    return PASSWORD_RULES.map((r) => ({ id: r.id, label: r.label, ok: r.test(password || "") }));
+  }
+
+  // Returns { ok, passed, total, percent, missing[] }
+  function passwordStrength(password) {
+    const checks = passwordChecks(password);
+    const passed = checks.filter((c) => c.ok).length;
+    return {
+      ok: passed === checks.length,
+      passed,
+      total: checks.length,
+      percent: Math.round((passed / checks.length) * 100),
+      missing: checks.filter((c) => !c.ok).map((c) => c.label),
+    };
+  }
+
+  function validatePassword(password) {
+    const s = passwordStrength(password);
+    if (!s.ok) throw new Error("Пароль слишком простой. Не хватает: " + s.missing.join(", "));
+    return true;
   }
 
   // ---------- storage helpers ----------
@@ -91,8 +124,8 @@
     const users = readUsers();
     const user = users[name];
     if (!user) return null;
-    // migrate old users without role
     if (!user.role) user.role = DEFAULT_ROLE;
+    if (typeof user.access !== "string") user.access = "user";
     return user;
   }
 
@@ -106,6 +139,16 @@
       return !!getCurrentUser();
     },
 
+    isAdmin() {
+      const u = getCurrentUser();
+      return !!u && u.access === "admin";
+    },
+
+    // password helpers exposed to UI
+    passwordChecks,
+    passwordStrength,
+    validatePassword,
+
     async register({ username, email, password }) {
       username = (username || "").trim();
       email = (email || "").trim();
@@ -116,11 +159,14 @@
         throw new Error("Логин: только латиница, цифры, _ . -");
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
         throw new Error("Некорректный e-mail");
-      if (password.length < 6) throw new Error("Пароль должен быть не короче 6 символов");
+      validatePassword(password);
 
       const key = username.toLowerCase();
       const users = readUsers();
       if (users[key]) throw new Error("Пользователь с таким логином уже существует");
+
+      // The very first registered account becomes the administrator.
+      const isFirst = Object.keys(users).length === 0;
 
       const salt = randomSalt();
       const hash = await hashPassword(password, salt);
@@ -131,6 +177,7 @@
         salt,
         hash,
         role: DEFAULT_ROLE,
+        access: isFirst ? "admin" : "user",
         created: Date.now(),
         lastLogin: Date.now(),
       };
@@ -159,6 +206,25 @@
       localStorage.removeItem(SESSION_KEY);
     },
 
+    async changePassword({ oldPassword, newPassword }) {
+      const key = getCurrentUsername();
+      if (!key) throw new Error("Вы не авторизованы");
+      const users = readUsers();
+      const user = users[key];
+      if (!user) throw new Error("Пользователь не найден");
+
+      const oldHash = await hashPassword(oldPassword || "", user.salt);
+      if (oldHash !== user.hash) throw new Error("Текущий пароль неверен");
+
+      validatePassword(newPassword);
+
+      const salt = randomSalt();
+      user.salt = salt;
+      user.hash = await hashPassword(newPassword, salt);
+      writeUsers(users);
+      return true;
+    },
+
     setRole(role) {
       const key = getCurrentUsername();
       if (!key) throw new Error("Вы не авторизованы");
@@ -177,6 +243,61 @@
 
     roleInfo(name) {
       return roleInfo(name);
+    },
+
+    // ---------- admin: user management ----------
+    listUsers() {
+      if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
+      const users = readUsers();
+      return Object.keys(users).map((key) => ({
+        key,
+        username: users[key].username,
+        email: users[key].email || "",
+        role: users[key].role || DEFAULT_ROLE,
+        access: users[key].access || "user",
+        created: users[key].created,
+        lastLogin: users[key].lastLogin,
+      }));
+    },
+
+    setAccess(key, access) {
+      if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
+      if (access !== "admin" && access !== "user") throw new Error("Неверный уровень доступа");
+      const users = readUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+      if (users[key].access === "admin" && access === "user") {
+        const admins = Object.keys(users).filter((k) => users[k].access === "admin");
+        if (admins.length <= 1) throw new Error("Нельзя снять права с последнего администратора");
+      }
+      users[key].access = access;
+      writeUsers(users);
+      return true;
+    },
+
+    deleteUser(key) {
+      if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
+      const users = readUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+      if (users[key].access === "admin") {
+        const admins = Object.keys(users).filter((k) => users[k].access === "admin");
+        if (admins.length <= 1) throw new Error("Нельзя удалить последнего администратора");
+      }
+      delete users[key];
+      writeUsers(users);
+      if (getCurrentUsername() === key) localStorage.removeItem(SESSION_KEY);
+      return true;
+    },
+
+    async adminResetPassword(key, newPassword) {
+      if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
+      const users = readUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+      validatePassword(newPassword);
+      const salt = randomSalt();
+      users[key].salt = salt;
+      users[key].hash = await hashPassword(newPassword, salt);
+      writeUsers(users);
+      return true;
     },
   };
 
@@ -214,10 +335,11 @@
     if (user) {
       const initial = (user.username || "?").charAt(0).toUpperCase();
       const role = roleInfo(user.role);
+      const adminStar = user.access === "admin" ? '<span class="auth-admin-star" title="Администратор">★</span>' : "";
       slot.innerHTML =
         '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
         '<span class="avatar">' + escapeHtml(initial) + "</span>" +
-        '<span class="auth-name">' + escapeHtml(user.username) + "</span>" +
+        '<span class="auth-name">' + escapeHtml(user.username) + adminStar + "</span>" +
         '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
         "</a>";
     } else {

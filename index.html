@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RMRP WIKI — База знаний</title>
+<title>MEDIA MAKAR — База знаний</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
 <header class="header">
   <div class="header-inner">
-    <a href="index.html" class="logo">RMRP WIKI</a>
+    <a href="index.html" class="logo">MEDIA MAKAR</a>
     <nav class="nav">
       <a href="factions.html">Фракции</a>
       <a href="laws.html">Законы</a>
@@ -25,7 +25,7 @@
 
 <main class="main">
   <div class="hero">
-    <h1>RMRP WIKI</h1>
+    <h1>MEDIA MAKAR</h1>
     <p>Неофициальная база знаний по GTA 5 RP проекту RMRP: фракции, законы, работы и каталог</p>
     <div class="search-box">
       <input type="text" id="searchInput" placeholder="Поиск по wiki..." autocomplete="off">
@@ -94,7 +94,7 @@
 </main>
 
 <footer class="footer">
-  <p>&copy; 2026 RMRP WIKI. Фан-проект, не связан с администрацией RMRP.</p>
+  <p>&copy; 2026 MEDIA MAKAR. Фан-проект, не связан с администрацией RMRP.</p>
   <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
 </footer>
 
@@ -102,18 +102,24 @@
 <script src="js/app.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/news-data.js"></script>
+<script src="js/news-store.js"></script>
 <script>
 (function () {
   var box = document.getElementById("homeNews");
-  if (!box || typeof NEWS === "undefined") return;
+  if (!box) return;
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]); }); }
   function fmt(d) { return new Date(d).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }); }
-  box.innerHTML = NEWS.slice(0, 3).map(function (n, i) {
-    return '<article class="news-card" style="animation-delay:' + (i * 70) + 'ms">' +
-      '<div class="news-icon">' + n.icon + '</div>' +
-      '<div class="news-body"><div class="news-meta"><span class="news-tag">' + esc(n.tag) + '</span><time>' + fmt(n.date) + '</time></div>' +
-      '<h3 class="news-title">' + esc(n.title) + '</h3><p class="news-text">' + esc(n.text) + '</p></div></article>';
-  }).join("");
+  function render() {
+    var list = window.NewsStore ? window.NewsStore.all() : (typeof NEWS !== "undefined" ? NEWS : []);
+    box.innerHTML = list.slice(0, 3).map(function (n, i) {
+      return '<article class="news-card" style="animation-delay:' + (i * 70) + 'ms">' +
+        '<div class="news-icon">' + (n.icon || "📰") + '</div>' +
+        '<div class="news-body"><div class="news-meta"><span class="news-tag">' + esc(n.tag || "Новость") + '</span><time>' + fmt(n.date) + '</time></div>' +
+        '<h3 class="news-title">' + esc(n.title) + '</h3><p class="news-text">' + esc(n.text) + '</p></div></article>';
+    }).join("");
+  }
+  render();
+  window.addEventListener("news:changed", render);
 })();
 </script>
 </body>

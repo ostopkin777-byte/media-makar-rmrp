@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Админ-панель — MEDIA MAKAR</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <a href="index.html" class="logo">MEDIA MAKAR</a>
+    <nav class="nav">
+      <a href="factions.html">Фракции</a>
+      <a href="laws.html">Законы</a>
+      <a href="jobs.html">Работы</a>
+      <a href="catalog.html">Каталог</a>
+      <a href="news.html">Новости</a>
+      <a href="admin.html" class="active">Админка</a>
+    </nav>
+    <div class="auth-slot" id="authSlot"></div>
+  </div>
+</header>
+
+<main class="main">
+  <!-- Access gate -->
+  <div id="gate" class="auth-page" hidden>
+    <h1>Доступ только для редакции</h1>
+    <p class="auth-sub">Войдите под учётной записью администратора</p>
+    <p class="form-msg" id="gateMsg"></p>
+    <a class="btn" href="account.html" style="display:block;text-align:center;text-decoration:none">Войти в аккаунт</a>
+    <p style="color:var(--muted);font-size:.82rem;margin-top:1rem;text-align:center">
+      Первый зарегистрированный на сайте аккаунт автоматически становится администратором.
+    </p>
+  </div>
+
+  <!-- Panel -->
+  <div id="panel" hidden>
+    <h1 class="section-title" style="margin-bottom:1.5rem">Панель <span>редакции</span></h1>
+
+    <div class="tabs" id="adminTabs">
+      <button class="tab-btn active" data-tab="news">📰 Новости</button>
+      <button class="tab-btn" data-tab="users">👥 Пользователи</button>
+    </div>
+
+    <!-- News tab -->
+    <section class="tab-content active" id="tab-news">
+      <div class="admin-toolbar">
+        <button class="btn" id="addNewsBtn" style="width:auto;padding:.7rem 1.2rem">+ Добавить новость</button>
+        <button class="btn btn-ghost" id="resetNewsBtn" style="width:auto;padding:.7rem 1.2rem">Сбросить к базовым</button>
+      </div>
+      <div id="newsEditor" class="admin-editor" hidden></div>
+      <div id="newsList" class="admin-list"></div>
+    </section>
+
+    <!-- Users tab -->
+    <section class="tab-content" id="tab-users">
+      <div id="usersList" class="admin-list"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="footer">
+  <p>&copy; 2026 MEDIA MAKAR. Фан-проект, не связан с администрацией RMRP.</p>
+</footer>
+
+<script src="js/auth.js"></script>
+<script src="js/news-data.js"></script>
+<script src="js/news-store.js"></script>
+<script>
+(function () {
+  "use strict";
+  var gate = document.getElementById("gate");
+  var panel = document.getElementById("panel");
+  var gateMsg = document.getElementById("gateMsg");
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]);
+    });
+  }
+  function fmtDate(ts) {
+    if (!ts) return "—";
+    return new Date(ts).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+
+  // ---------- access ----------
+  function checkAccess() {
+    var user = window.Auth.current();
+    if (!user) {
+      gate.hidden = false;
+      panel.hidden = true;
+      gateMsg.textContent = "Вы не авторизованы.";
+      return false;
+    }
+    if (user.access !== "admin") {
+      gate.hidden = false;
+      panel.hidden = true;
+      gateMsg.textContent = "У вас нет прав администратора. Обратитесь к редакции.";
+      return false;
+    }
+    gate.hidden = true;
+    panel.hidden = false;
+    return true;
+  }
+
+  // ---------- tabs ----------
+  document.querySelectorAll("#adminTabs .tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("#adminTabs .tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      this.classList.add("active");
+      document.querySelectorAll(".tab-content").forEach(function (c) { c.classList.remove("active"); });
+      document.getElementById("tab-" + this.dataset.tab).classList.add("active");
+    });
+  });
+
+  // ---------- news management ----------
+  var newsEditor = document.getElementById("newsEditor");
+  var newsList = document.getElementById("newsList");
+  var editingIndex = -1;
+
+  function newsForm(item) {
+    item = item || { date: new Date().toISOString().slice(0, 10), tag: "", icon: "📰", title: "", text: "" };
+    newsEditor.hidden = false;
+    newsEditor.innerHTML =
+      '<h3>' + (editingIndex < 0 ? "Новая новость" : "Редактирование") + '</h3>' +
+      '<div class="form-group"><label>Заголовок</label><input class="input" id="nf_title" value="' + esc(item.title) + '" placeholder="Заголовок"></div>' +
+      '<div class="form-group"><label>Текст</label><textarea class="input" id="nf_text" rows="4" placeholder="Текст новости">' + esc(item.text) + '</textarea></div>' +
+      '<div class="admin-row">' +
+        '<div class="form-group"><label>Категория</label><input class="input" id="nf_tag" value="' + esc(item.tag) + '" placeholder="Напр. Обновление"></div>' +
+        '<div class="form-group"><label>Иконка (эмодзи)</label><input class="input" id="nf_icon" value="' + esc(item.icon) + '" placeholder="📰"></div>' +
+        '<div class="form-group"><label>Дата</label><input class="input" id="nf_date" type="date" value="' + esc(item.date) + '"></div>' +
+      '</div>' +
+      '<div class="admin-toolbar">' +
+        '<button class="btn" id="nf_save" style="width:auto;padding:.7rem 1.2rem">Сохранить</button>' +
+        '<button class="btn btn-ghost" id="nf_cancel" style="width:auto;padding:.7rem 1.2rem">Отмена</button>' +
+      '</div>';
+
+    document.getElementById("nf_cancel").addEventListener("click", function () {
+      newsEditor.hidden = true;
+      editingIndex = -1;
+    });
+    document.getElementById("nf_save").addEventListener("click", function () {
+      var data = {
+        title: document.getElementById("nf_title").value.trim(),
+        text: document.getElementById("nf_text").value.trim(),
+        tag: document.getElementById("nf_tag").value.trim() || "Новость",
+        icon: document.getElementById("nf_icon").value.trim() || "📰",
+        date: document.getElementById("nf_date").value || new Date().toISOString().slice(0, 10),
+      };
+      if (!data.title) { window.showToast("Введите заголовок"); return; }
+      if (editingIndex < 0) {
+        window.NewsStore.add(data);
+        window.showToast("Новость добавлена");
+      } else {
+        window.NewsStore.update(editingIndex, data);
+        window.showToast("Новость обновлена");
+      }
+      newsEditor.hidden = true;
+      editingIndex = -1;
+      renderNews();
+    });
+  }
+
+  function renderNews() {
+    var list = window.NewsStore.all();
+    if (!list.length) {
+      newsList.innerHTML = '<div class="catalog-empty">Новостей пока нет</div>';
+      return;
+    }
+    newsList.innerHTML = list.map(function (n, i) {
+      return '<div class="admin-item">' +
+        '<div class="admin-item-icon">' + (n.icon || "📰") + '</div>' +
+        '<div class="admin-item-body">' +
+          '<div class="admin-item-meta"><span class="news-tag">' + esc(n.tag || "Новость") + '</span> <time>' + esc(n.date) + '</time></div>' +
+          '<div class="admin-item-title">' + esc(n.title) + '</div>' +
+          '<div class="admin-item-text">' + esc(n.text) + '</div>' +
+        '</div>' +
+        '<div class="admin-item-actions">' +
+          '<button class="icon-btn" data-edit="' + i + '" title="Редактировать">✏️</button>' +
+          '<button class="icon-btn danger" data-del="' + i + '" title="Удалить">🗑️</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    newsList.querySelectorAll("[data-edit]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        editingIndex = +this.dataset.edit;
+        newsForm(window.NewsStore.all()[editingIndex]);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+    newsList.querySelectorAll("[data-del]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (!confirm("Удалить эту новость?")) return;
+        window.NewsStore.remove(+this.dataset.del);
+        window.showToast("Новость удалена");
+        renderNews();
+      });
+    });
+  }
+
+  document.getElementById("addNewsBtn").addEventListener("click", function () {
+    editingIndex = -1;
+    newsForm(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  document.getElementById("resetNewsBtn").addEventListener("click", function () {
+    if (!confirm("Вернуть новости к базовому набору? Все изменения будут потеряны.")) return;
+    window.NewsStore.reset();
+    window.showToast("Новости сброшены");
+    renderNews();
+  });
+
+  // ---------- users management ----------
+  var usersList = document.getElementById("usersList");
+
+  function renderUsers() {
+    var users;
+    try {
+      users = window.Auth.listUsers();
+    } catch (err) {
+      usersList.innerHTML = '<div class="catalog-empty">' + esc(err.message) + '</div>';
+      return;
+    }
+    if (!users.length) {
+      usersList.innerHTML = '<div class="catalog-empty">Нет пользователей</div>';
+      return;
+    }
+    usersList.innerHTML = users.map(function (u) {
+      var isAdmin = u.access === "admin";
+      var role = window.Auth.roleInfo(u.role);
+      return '<div class="admin-item">' +
+        '<div class="admin-item-icon">' + role.icon + '</div>' +
+        '<div class="admin-item-body">' +
+          '<div class="admin-item-title">' + esc(u.username) +
+            (isAdmin ? ' <span class="badge-admin">★ Админ</span>' : '') + '</div>' +
+          '<div class="admin-item-meta">' +
+            esc(u.email || "без e-mail") + ' · ' + esc(role.name) +
+            ' · рег. ' + fmtDate(u.created) + '</div>' +
+        '</div>' +
+        '<div class="admin-item-actions">' +
+          '<button class="btn small-btn" data-toggle="' + esc(u.key) + '" data-access="' + (isAdmin ? "user" : "admin") + '">' +
+            (isAdmin ? "Снять админа" : "Сделать админом") + '</button>' +
+          '<button class="icon-btn" data-reset="' + esc(u.key) + '" title="Сбросить пароль">🔑</button>' +
+          '<button class="icon-btn danger" data-deluser="' + esc(u.key) + '" title="Удалить">🗑️</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    usersList.querySelectorAll("[data-toggle]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        try {
+          window.Auth.setAccess(this.dataset.toggle, this.dataset.access);
+          window.showToast("Права обновлены");
+          renderUsers();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+    usersList.querySelectorAll("[data-deluser]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (!confirm("Удалить пользователя " + this.dataset.deluser + "?")) return;
+        try {
+          window.Auth.deleteUser(this.dataset.deluser);
+          window.showToast("Пользователь удалён");
+          renderUsers();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+    usersList.querySelectorAll("[data-reset]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var key = this.dataset.reset;
+        var pwd = prompt("Новый пароль для «" + key + "»\n(мин. 8 символов, заглавная, строчная, цифра, спецсимвол):");
+        if (pwd == null) return;
+        window.Auth.adminResetPassword(key, pwd)
+          .then(function () { window.showToast("Пароль изменён"); })
+          .catch(function (err) { window.showToast(err.message); });
+      });
+    });
+  }
+
+  // ---------- init ----------
+  if (checkAccess()) {
+    renderNews();
+    renderUsers();
+  }
+})();
+</script>
+</body>
+</html>

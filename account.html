@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Аккаунт — RMRP WIKI</title>
+<title>Аккаунт — MEDIA MAKAR</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
 <header class="header">
   <div class="header-inner">
-    <a href="index.html" class="logo">RMRP WIKI</a>
+    <a href="index.html" class="logo">MEDIA MAKAR</a>
     <nav class="nav">
       <a href="factions.html">Фракции</a>
       <a href="laws.html">Законы</a>
@@ -29,7 +29,7 @@
     <!-- Login -->
     <div id="loginView">
       <h1>Вход</h1>
-      <p class="auth-sub">Войдите в аккаунт RMRP WIKI</p>
+      <p class="auth-sub">Войдите в аккаунт MEDIA MAKAR</p>
       <form id="loginForm" autocomplete="on">
         <div class="form-group">
           <label for="loginUsername">Логин</label>
@@ -52,7 +52,7 @@
     <!-- Register -->
     <div id="registerView" hidden>
       <h1>Регистрация</h1>
-      <p class="auth-sub">Создайте аккаунт RMRP WIKI</p>
+      <p class="auth-sub">Создайте аккаунт MEDIA MAKAR</p>
       <form id="registerForm" autocomplete="on">
         <div class="form-group">
           <label for="regUsername">Логин</label>
@@ -67,7 +67,11 @@
         <div class="form-group">
           <label for="regPassword">Пароль</label>
           <input class="input" id="regPassword" name="password" type="password"
-                 placeholder="Минимум 6 символов" autocomplete="new-password" required>
+                 placeholder="Минимум 8 символов" autocomplete="new-password" required>
+          <div class="pw-meter">
+            <div class="pw-bar"><span id="regPwBar"></span></div>
+            <div class="pw-rules" id="regPwRules"></div>
+          </div>
         </div>
         <div class="form-group">
           <label for="regPassword2">Повторите пароль</label>
@@ -89,7 +93,7 @@
 </main>
 
 <footer class="footer">
-  <p>&copy; 2026 RMRP WIKI. Фан-проект, не связан с администрацией RMRP.</p>
+  <p>&copy; 2026 MEDIA MAKAR. Фан-проект, не связан с администрацией RMRP.</p>
   <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
 </footer>
 
@@ -115,6 +119,27 @@
       });
     }
 
+    // ---- password strength meter ----
+    function renderMeter(inputEl, barEl, rulesEl) {
+      const val = inputEl.value || "";
+      const checks = window.Auth.passwordChecks(val);
+      const passed = checks.filter(c => c.ok).length;
+      const pct = Math.round((passed / checks.length) * 100);
+      barEl.style.width = pct + "%";
+      barEl.className = "s" + passed;
+      rulesEl.innerHTML = checks.map(c =>
+        '<span class="pw-rule' + (c.ok ? " ok" : "") + '">' + c.label + "</span>"
+      ).join("");
+    }
+
+    const regPw = document.getElementById("regPassword");
+    const regPwBar = document.getElementById("regPwBar");
+    const regPwRules = document.getElementById("regPwRules");
+    if (regPw) {
+      renderMeter(regPw, regPwBar, regPwRules);
+      regPw.addEventListener("input", () => renderMeter(regPw, regPwBar, regPwRules));
+    }
+
     function renderProfile() {
       const user = window.Auth.current();
       if (!user) { show("login"); return; }
@@ -124,10 +149,14 @@
         return '<option value="' + r.name + '"' + (r.name === user.role ? " selected" : "") + ">" +
           r.icon + " " + r.name + "</option>";
       }).join("");
+      const adminBadge = user.access === "admin"
+        ? '<span class="badge-admin" style="margin-left:.4rem">★ Админ</span>' : "";
+      const adminLink = user.access === "admin"
+        ? '<a class="admin-link" href="admin.html">⚙️ Открыть админ-панель</a>' : "";
 
       profileView.innerHTML =
         '<div class="avatar">' + initial + "</div>" +
-        "<h2>" + user.username + "</h2>" +
+        "<h2>" + user.username + adminBadge + "</h2>" +
         '<p class="profile-email">' + (user.email || "E-mail не указан") + "</p>" +
         '<div class="role-badge" style="--rc:' + role.color + '">' +
           '<span class="role-badge-icon">' + role.icon + "</span>" +
@@ -136,13 +165,28 @@
         '<div class="profile-stats">' +
           '<div class="stat"><b>' + fmtDate(user.created) + "</b><span>Дата регистрации</span></div>" +
           '<div class="stat"><b>' + fmtDate(user.lastLogin) + "</b><span>Последний вход</span></div>" +
-          '<div class="stat"><b>Активен</b><span>Статус</span></div>' +
+          '<div class="stat"><b>' + (user.access === "admin" ? "Админ" : "Пользователь") + "</b><span>Доступ</span></div>" +
         "</div>" +
-        '<div class="role-picker">' +
+        adminLink +
+        '<div class="role-picker" style="margin-top:1.25rem">' +
           '<label for="roleSelect">Ваша должность</label>' +
           '<select class="input" id="roleSelect">' + roleOptions + "</select>" +
         "</div>" +
         '<button class="btn" id="saveRoleBtn">Сохранить должность</button>' +
+
+        // Change password
+        '<div class="pw-change">' +
+          '<h3>Смена пароля</h3>' +
+          '<div class="form-group"><label for="cpOld">Текущий пароль</label>' +
+            '<input class="input" id="cpOld" type="password" autocomplete="current-password" placeholder="••••••"></div>' +
+          '<div class="form-group"><label for="cpNew">Новый пароль</label>' +
+            '<input class="input" id="cpNew" type="password" autocomplete="new-password" placeholder="Минимум 8 символов">' +
+            '<div class="pw-meter"><div class="pw-bar"><span id="cpBar"></span></div><div class="pw-rules" id="cpRules"></div></div>' +
+          '</div>' +
+          '<p class="form-msg" id="cpMsg"></p>' +
+          '<button class="btn" id="cpBtn">Изменить пароль</button>' +
+        '</div>' +
+
         '<button class="btn btn-ghost" id="logoutBtn" style="margin-top:.6rem">Выйти из аккаунта</button>';
       show("profile");
 
@@ -154,6 +198,31 @@
           renderProfile();
         } catch (err) {
           window.showToast(err.message);
+        }
+      });
+
+      const cpNew = document.getElementById("cpNew");
+      const cpBar = document.getElementById("cpBar");
+      const cpRules = document.getElementById("cpRules");
+      const cpMsg = document.getElementById("cpMsg");
+      renderMeter(cpNew, cpBar, cpRules);
+      cpNew.addEventListener("input", () => renderMeter(cpNew, cpBar, cpRules));
+
+      document.getElementById("cpBtn").addEventListener("click", async function () {
+        cpMsg.textContent = "";
+        cpMsg.classList.remove("ok");
+        const oldPassword = document.getElementById("cpOld").value;
+        const newPassword = document.getElementById("cpNew").value;
+        try {
+          await window.Auth.changePassword({ oldPassword, newPassword });
+          cpMsg.textContent = "Пароль успешно изменён";
+          cpMsg.classList.add("ok");
+          document.getElementById("cpOld").value = "";
+          cpNew.value = "";
+          renderMeter(cpNew, cpBar, cpRules);
+          window.showToast("Пароль изменён");
+        } catch (err) {
+          cpMsg.textContent = err.message;
         }
       });
 
@@ -200,6 +269,7 @@
         await window.Auth.register({ username, email, password });
         window.showToast("Аккаунт создан!");
         this.reset();
+        renderMeter(regPw, regPwBar, regPwRules);
         renderProfile();
       } catch (err) {
         registerMsg.textContent = err.message;
