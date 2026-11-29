@@ -2,6 +2,6 @@
 // Fill these after creating a free Supabase project (https://supabase.com).
 // While the values stay empty, the site uses local (per-browser) accounts.
 window.MM_CONFIG = {
-  supabaseUrl: "",      // e.g. "https://abcdefgh.supabase.co"
-  supabaseAnonKey: "",  // the "anon public" key from Settings → API
+  supabaseUrl: "https://kunqvrhuaiophtcatfja.supabase.co",
+  supabaseAnonKey: "sb_publishable_rLDpVCf8jpZZXO0dMEowLQ_jXvlNm5g",
 };
