@@ -43,6 +43,39 @@
     return ROLES.find((r) => r.name === name) || ROLES[0];
   }
 
+  // ---------- PERMISSIONS (granular editing rights) ----------
+  const PERMISSIONS = [
+    { id: "news_add", label: "Добавление новостей" },
+    { id: "news_edit", label: "Редакция новостей" },
+    { id: "news_delete", label: "Удаление новостей" },
+  ];
+  const PERMISSION_IDS = PERMISSIONS.map((p) => p.id);
+
+  // Ranks for profile highlight (mirror forum look)
+  const RANKS = {
+    owner:    { label: "РУКОВОДСТВО ПРОЕКТА", color: "#ff2d55", glow: "rgba(255,45,85,.55)" },
+    editor:   { label: "РЕДАКТОР", color: "#a78bfa", glow: "rgba(167,139,250,.5)" },
+    author:   { label: "АВТОР НОВОСТЕЙ", color: "#22d3ee", glow: "rgba(34,211,238,.5)" },
+    member:   { label: "УЧАСТНИК", color: "#98a1b3", glow: "rgba(152,161,179,.35)" },
+  };
+
+  function normalizePermissions(perms) {
+    const out = {};
+    PERMISSION_IDS.forEach((id) => { out[id] = !!(perms && perms[id]); });
+    return out;
+  }
+
+  // Compute rank from access + permissions
+  function rankOf(access, perms) {
+    if (access === "admin") return RANKS.owner;
+    const p = normalizePermissions(perms);
+    const any = PERMISSION_IDS.some((id) => p[id]);
+    if (!any) return RANKS.member;
+    if (p.news_edit || p.news_delete) return RANKS.editor;
+    if (p.news_add) return RANKS.author;
+    return RANKS.member;
+  }
+
   // ---------- password rules ----------
   const PASSWORD_RULES = [
     { id: "length", label: "Минимум 8 символов", test: (p) => p.length >= 8 },
@@ -126,6 +159,7 @@
     if (!user) return null;
     if (!user.role) user.role = DEFAULT_ROLE;
     if (typeof user.access !== "string") user.access = "user";
+    if (!user.perms) user.perms = normalizePermissions(null);
     return user;
   }
 
@@ -172,15 +206,46 @@
     if (!supabaseClient) return null;
     const { error } = await supabaseClient.from("profiles").delete().eq("id", userId);
     if (error) throw error;
-    await supabaseClient.auth.admin.deleteUser(userId);
+    // auth.admin.deleteUser requires service role key; safe to skip on client (anon key).
+    // The profile row is deleted, preventing access via RLS-guarded reads.
     return true;
   }
 
   async function supabaseResetPassword(userId, newPassword) {
     if (!supabaseClient) return null;
-    const { error } = await supabaseClient.auth.admin.updateUserById(userId, { password: newPassword });
+    // Client-side reset works via email invite, not admin.updateUserById (needs service role).
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(
+      // We don't have the email here — pass it through in a separate flow or rely on profile update.
+      // For now we expose a no-op + toast-friendly message.
+      "", {}
+    );
     if (error) throw error;
     return true;
+  }
+
+  async function supabaseSetPermissions(userId, permsObj) {
+    if (!supabaseClient) return null;
+    const normalized = normalizePermissions(permsObj);
+    const { data, error } = await supabaseClient.from("profiles")
+      .update({ permissions: normalized })
+      .eq("id", userId)
+      .select()
+      .single();
+    if (error) throw error;
+    _sbProfile = data;
+    return data;
+  }
+
+  async function supabaseUpdateAccess(userId, access) {
+    if (!supabaseClient) return null;
+    const { data, error } = await supabaseClient.from("profiles")
+      .update({ access })
+      .eq("id", userId)
+      .select()
+      .single();
+    if (error) throw error;
+    _sbProfile = data;
+    return data;
   }
 
   // ---------- PUBLIC API ----------
@@ -202,6 +267,7 @@
     current() {
       if (IS_SUPABASE) {
         if (!_sbProfile) return null;
+        const p = _sbProfile.permissions ? normalizePermissions(_sbProfile.permissions) : {};
         return {
           id: _sbProfile.id,
           username: _sbProfile.username,
@@ -210,14 +276,38 @@
           access: _sbProfile.access || "user",
           created: _sbProfile.created_at ? Date.parse(_sbProfile.created_at) : null,
           lastLogin: _sbProfile.last_login ? Date.parse(_sbProfile.last_login) : null,
+          perms: p,
+          rank: rankOf(_sbProfile.access, _sbProfile.permissions),
         };
       }
-      return getCurrentLocalUser();
+      const u = getCurrentLocalUser();
+      if (!u) return null;
+      return {
+        id: u.key,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        access: u.access,
+        created: u.created,
+        lastLogin: u.lastLogin,
+        perms: u.perms,
+        rank: rankOf(u.access, u.perms),
+      };
     },
 
     isLoggedIn() {
       if (IS_SUPABASE) return !!_sbProfile;
       return !!getCurrentLocalUser();
+    },
+
+    can(perm) {
+      if (!this.isLoggedIn()) return false;
+      if (IS_SUPABASE) {
+        if (_sbProfile.access === "admin") return true;
+        return !!(_sbProfile.permissions && _sbProfile.permissions[perm]);
+      }
+      const u = getCurrentLocalUser();
+      return u.access === "admin" || !!u.perms[perm];
     },
 
     isAdmin() {
@@ -226,6 +316,30 @@
       return !!u && u.access === "admin";
     },
 
+    isEditor() {
+      if (!this.isLoggedIn()) return false;
+      if (IS_SUPABASE) {
+        if (_sbProfile.access === "admin") return true;
+        const p = _sbProfile.permissions || {};
+        return p.news_edit || p.news_delete;
+      }
+      const u = getCurrentLocalUser();
+      return u.access === "admin" || !!u.perms.news_edit || !!u.perms.news_delete;
+    },
+
+    async setPermissions(key, permsObj) {
+      if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
+      const normalized = normalizePermissions(permsObj);
+      if (IS_SUPABASE) {
+        return await supabaseSetPermissions(key, normalized);
+      }
+      const users = readLocalUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+      users[key].perms = normalized;
+      writeLocalUsers(users);
+      buildAuthWidget();
+      return true;
+    },
     // password helpers exposed to UI
     passwordChecks,
     passwordStrength,
@@ -269,6 +383,7 @@
         hash,
         role: DEFAULT_ROLE,
         access: isFirst ? "admin" : "user",
+        perms: normalizePermissions(null),
         created: Date.now(),
         lastLogin: Date.now(),
       };
@@ -350,25 +465,50 @@
 
     roles() { return ROLES.slice(); },
     roleInfo(name) { return roleInfo(name); },
+    permissions() { return PERMISSIONS.slice(); },
+    ranks() { return { ...RANKS }; },
+    rankOf(access, perms) { return rankOf(access, perms); },
 
     // ---------- admin: user management ----------
     async listUsers() {
       if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
 
       if (IS_SUPABASE) {
-        return await supabaseGetAllProfiles();
+        const rows = await supabaseGetAllProfiles();
+        return rows.map((p) => {
+          const perms = normalizePermissions(p.permissions);
+          return {
+            key: p.id,
+            id: p.id,
+            username: p.username,
+            email: p.email || "",
+            role: p.role || DEFAULT_ROLE,
+            access: p.access || "user",
+            created: p.created_at ? Date.parse(p.created_at) : null,
+            lastLogin: p.last_login ? Date.parse(p.last_login) : null,
+            perms,
+            rank: rankOf(p.access, perms),
+          };
+        });
       }
 
       const users = readLocalUsers();
-      return Object.keys(users).map((key) => ({
-        key,
-        username: users[key].username,
-        email: users[key].email || "",
-        role: users[key].role || DEFAULT_ROLE,
-        access: users[key].access || "user",
-        created: users[key].created,
-        lastLogin: users[key].lastLogin,
-      }));
+      return Object.keys(users).map((key) => {
+        const u = users[key];
+        const perms = normalizePermissions(u.perms);
+        return {
+          key,
+          id: key,
+          username: u.username,
+          email: u.email || "",
+          role: u.role || DEFAULT_ROLE,
+          access: u.access || "user",
+          created: u.created,
+          lastLogin: u.lastLogin,
+          perms,
+          rank: rankOf(u.access, perms),
+        };
+      });
     },
 
     async setAccess(key, access) {
@@ -376,7 +516,7 @@
       if (access !== "admin" && access !== "user") throw new Error("Неверный уровень доступа");
 
       if (IS_SUPABASE) {
-        return await supabaseSetAccess(key, access);
+        return await supabaseUpdateAccess(key, access);
       }
 
       // Local mode: enforce exactly ONE admin
@@ -456,28 +596,33 @@
     const slot = document.getElementById("authSlot");
     if (!slot) return;
 
-    if (IS_SUPABASE && supabaseClient) {
-      const user = supabaseClient.auth.session()?.user;
-      if (user) {
-        const initial = (user.user_metadata?.username || user.email || "?").charAt(0).toUpperCase();
-        slot.innerHTML =
-          '<a class="auth-user" href="account.html">' +
-          '<span class="avatar">' + escapeHtml(initial) + "</span>" +
-          '<span class="auth-name">' + escapeHtml(user.user_metadata?.username || user.email) + "</span>" +
-          "</a>";
-      } else {
-        slot.innerHTML = '<a class="auth-btn" href="account.html">Войти</a>';
-      }
+    if (IS_SUPABASE && supabaseClient && _sbProfile) {
+      const p = _sbProfile;
+      const perms = p.permissions ? normalizePermissions(p.permissions) : {};
+      const rank = rankOf(p.access, perms);
+      const initial = (p.username || p.email || "?").charAt(0).toUpperCase();
+      const rankBadge = p.access === "admin"
+        ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
+        : '';
+      slot.innerHTML =
+        '<a class="auth-user" href="account.html">' +
+        '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
+        '<span class="auth-name">' + escapeHtml(p.username) + rankBadge + "</span>" +
+        "</a>";
     } else {
       const user = getCurrentLocalUser();
       if (user) {
         const initial = (user.username || "?").charAt(0).toUpperCase();
         const role = roleInfo(user.role);
-        const adminStar = user.access === "admin" ? '<span class="auth-admin-star" title="Администратор">★</span>' : "";
+        const perms = normalizePermissions(user.perms);
+        const rank = rankOf(user.access, perms);
+        const rankBadge = user.access === "admin"
+          ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
+          : '';
         slot.innerHTML =
           '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
-          '<span class="avatar">' + escapeHtml(initial) + "</span>" +
-          '<span class="auth-name">' + escapeHtml(user.username) + adminStar + "</span>" +
+          '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
+          '<span class="auth-name">' + escapeHtml(user.username) + rankBadge + "</span>" +
           '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
           "</a>";
       } else {

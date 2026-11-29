@@ -9,9 +9,13 @@ create table if not exists public.profiles (
   email       text not null,
   role        text not null default 'Гражданский',
   access      text not null default 'user' check (access in ('user', 'admin')),
+  permissions jsonb not null default '{}'::jsonb,
   created_at  timestamptz not null default now(),
   last_login  timestamptz not null default now()
 );
+
+-- Migration for existing databases:
+-- alter table public.profiles add column if not exists permissions jsonb not null default '{}'::jsonb;
 
 alter table public.profiles enable row level security;
 
@@ -30,8 +34,8 @@ drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
   for update using (auth.uid() = id);
 
--- Admin can update any profile (needed for admin panel). The single-admin
--- trigger still enforces at most one admin.
+-- Admin can update any profile (needed for admin panel: access, permissions, etc.).
+-- The single-admin trigger still enforces at most one admin.
 drop policy if exists "profiles_update_admin" on public.profiles;
 create policy "profiles_update_admin" on public.profiles
   for update using (

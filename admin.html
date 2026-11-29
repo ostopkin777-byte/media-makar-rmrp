@@ -218,10 +218,19 @@
   // ---------- users management ----------
   var usersList = document.getElementById("usersList");
 
-  function renderUsers() {
+  function permCheckbox(key, permId, label, checked, disabled) {
+    var id = "perm_" + key + "_" + permId;
+    return '<label class="permission-chip ' + permId + (checked ? ' on' : '') + '" for="' + id + '">' +
+      '<input type="checkbox" id="' + id + '" data-perm="' + esc(permId) + '" data-user="' + esc(key) + '"' +
+      (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '> ' + esc(label) +
+    '</label>';
+  }
+
+  async function renderUsers() {
+    usersList.innerHTML = '<div class="catalog-empty">Загрузка...</div>';
     var users;
     try {
-      users = window.Auth.listUsers();
+      users = await window.Auth.listUsers();
     } catch (err) {
       usersList.innerHTML = '<div class="catalog-empty">' + esc(err.message) + '</div>';
       return;
@@ -230,54 +239,100 @@
       usersList.innerHTML = '<div class="catalog-empty">Нет пользователей</div>';
       return;
     }
+    var perms = window.Auth.permissions();
+    var current = window.Auth.current();
+
     usersList.innerHTML = users.map(function (u) {
       var isAdmin = u.access === "admin";
       var role = window.Auth.roleInfo(u.role);
-      return '<div class="admin-item">' +
-        '<div class="admin-item-icon">' + role.icon + '</div>' +
-        '<div class="admin-item-body">' +
-          '<div class="admin-item-title">' + esc(u.username) +
-            (isAdmin ? ' <span class="badge-admin">★ Админ</span>' : '') + '</div>' +
-          '<div class="admin-item-meta">' +
-            esc(u.email || "без e-mail") + ' · ' + esc(role.name) +
-            ' · рег. ' + fmtDate(u.created) + '</div>' +
+      var rank = u.rank || window.Auth.rankOf(u.access, u.perms);
+      var isSelf = current && (u.key === current.id || u.key === current.username.toLowerCase());
+      var permHtml = perms.map(function (p) {
+        var checked = isAdmin || !!(u.perms && u.perms[p.id]);
+        return permCheckbox(u.key, p.id, p.label, checked, isAdmin);
+      }).join("");
+
+      return '<div class="user-card" style="--rank-color:' + esc(rank.color) + ';--glow:' + esc(rank.glow) + '">' +
+        '<div class="user-card-header">' +
+          '<div class="user-card-avatar" style="background:linear-gradient(135deg,' + esc(rank.color) + ',rgba(255,255,255,0.08));box-shadow:0 0 20px ' + esc(rank.glow) + '">' + esc((u.username || "?").charAt(0).toUpperCase()) + '</div>' +
+          '<div class="user-card-info">' +
+            '<div class="user-card-name">' + esc(u.username) +
+              ' <span class="user-card-rank" style="color:' + esc(rank.color) + ';border-color:' + esc(rank.color) + ';box-shadow:0 0 12px ' + esc(rank.glow) + '">' + esc(rank.label) + '</span>' +
+            '</div>' +
+            '<div class="user-card-meta">' + esc(role.icon + " " + role.name) + ' · ' + esc(u.email || "без e-mail") + ' · рег. ' + fmtDate(u.created) + '</div>' +
+          '</div>' +
         '</div>' +
-        '<div class="admin-item-actions">' +
-          '<button class="btn small-btn" data-toggle="' + esc(u.key) + '" data-access="' + (isAdmin ? "user" : "admin") + '">' +
-            (isAdmin ? "Снять админа" : "Сделать админом") + '</button>' +
-          '<button class="icon-btn" data-reset="' + esc(u.key) + '" title="Сбросить пароль">🔑</button>' +
-          '<button class="icon-btn danger" data-deluser="' + esc(u.key) + '" title="Удалить">🗑️</button>' +
+        '<div class="profile-perms-title">Права доступа</div>' +
+        '<div class="user-card-perms" data-perms-for="' + esc(u.key) + '">' + permHtml + '</div>' +
+        '<div class="user-card-actions">' +
+          '<button class="btn" data-save-perms="' + esc(u.key) + '"' + (isAdmin ? ' disabled title="Администратор имеет все права"' : '') + '>Сохранить права</button>' +
+          '<button class="btn btn-ghost" data-toggle="' + esc(u.key) + '" data-access="' + (isAdmin ? "user" : "admin") + '"' + (isSelf ? ' disabled title="Нельзя изменить свой доступ"' : '') + '>' + (isAdmin ? "Снять админа" : "Сделать админом") + '</button>' +
+          '<button class="btn btn-ghost" data-reset="' + esc(u.key) + '">🔑 Сброс пароля</button>' +
+          '<button class="btn btn-ghost danger" data-deluser="' + esc(u.key) + '"' + (isSelf ? ' disabled' : '') + '>Удалить</button>' +
         '</div>' +
       '</div>';
     }).join("");
 
-    usersList.querySelectorAll("[data-toggle]").forEach(function (b) {
-      b.addEventListener("click", function () {
+    // Sync chip classes on checkbox change
+    usersList.querySelectorAll('.user-card-perms input[type="checkbox"]').forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        this.closest(".permission-chip").classList.toggle("on", this.checked);
+      });
+    });
+
+    usersList.querySelectorAll("[data-save-perms]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var key = this.dataset.savePerms;
+        var box = usersList.querySelector('[data-perms-for="' + CSS.escape(key) + '"]');
+        var permsObj = {};
+        box.querySelectorAll("input[data-perm]").forEach(function (inp) {
+          permsObj[inp.dataset.perm] = inp.checked;
+        });
         try {
-          window.Auth.setAccess(this.dataset.toggle, this.dataset.access);
+          await window.Auth.setPermissions(key, permsObj);
           window.showToast("Права обновлены");
           renderUsers();
         } catch (err) { window.showToast(err.message); }
       });
     });
-    usersList.querySelectorAll("[data-deluser]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (!confirm("Удалить пользователя " + this.dataset.deluser + "?")) return;
+
+    usersList.querySelectorAll("[data-toggle]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var key = this.dataset.toggle;
+        var access = this.dataset.access;
+        var msg = access === "admin"
+          ? "Сделать этого пользователя администратором? Текущий админ потеряет права."
+          : "Снять права администратора?";
+        if (!confirm(msg)) return;
         try {
-          window.Auth.deleteUser(this.dataset.deluser);
+          await window.Auth.setAccess(key, access);
+          window.showToast("Права обновлены");
+          renderUsers();
+          buildAuthWidget();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+
+    usersList.querySelectorAll("[data-deluser]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!confirm("Удалить пользователя?")) return;
+        try {
+          await window.Auth.deleteUser(this.dataset.deluser);
           window.showToast("Пользователь удалён");
           renderUsers();
         } catch (err) { window.showToast(err.message); }
       });
     });
+
     usersList.querySelectorAll("[data-reset]").forEach(function (b) {
-      b.addEventListener("click", function () {
+      b.addEventListener("click", async function () {
         var key = this.dataset.reset;
-        var pwd = prompt("Новый пароль для «" + key + "»\n(мин. 8 символов, заглавная, строчная, цифра, спецсимвол):");
+        var pwd = prompt("Новый пароль для пользователя\n(мин. 8 символов, заглавная, строчная, цифра, спецсимвол):");
         if (pwd == null) return;
-        window.Auth.adminResetPassword(key, pwd)
-          .then(function () { window.showToast("Пароль изменён"); })
-          .catch(function (err) { window.showToast(err.message); });
+        try {
+          await window.Auth.adminResetPassword(key, pwd);
+          window.showToast("Пароль изменён");
+        } catch (err) { window.showToast(err.message); }
       });
     });
   }

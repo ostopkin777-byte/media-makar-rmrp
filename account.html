@@ -147,33 +147,47 @@
       if (!user) { show("login"); return; }
       const initial = (user.username || "?").charAt(0).toUpperCase();
       const role = window.Auth.roleInfo(user.role);
+      const rank = user.rank || window.Auth.rankOf(user.access, user.perms);
+      const permsList = window.Auth.permissions();
+      const isAdmin = user.access === "admin";
+
       const roleOptions = window.Auth.roles().map(function (r) {
         return '<option value="' + r.name + '"' + (r.name === user.role ? " selected" : "") + ">" +
           r.icon + " " + r.name + "</option>";
       }).join("");
-      const adminBadge = user.access === "admin"
-        ? '<span class="badge-admin" style="margin-left:.4rem">★ Админ</span>' : "";
-      const adminLink = user.access === "admin"
+
+      const adminLink = isAdmin
         ? '<a class="admin-link" href="admin.html">⚙️ Открыть админ-панель</a>' : "";
 
+      const permsHtml = permsList.map(function (p) {
+        const has = isAdmin || !!(user.perms && user.perms[p.id]);
+        return '<span class="permission-chip ' + p.id + (has ? ' on' : '') + '">' +
+          (has ? '✓ ' : '✗ ') + p.label + '</span>';
+      }).join("");
+
       profileView.innerHTML =
-        '<div class="avatar">' + initial + "</div>" +
-        "<h2>" + user.username + adminBadge + "</h2>" +
-        '<p class="profile-email">' + (user.email || "E-mail не указан") + "</p>" +
-        '<div class="role-badge" style="--rc:' + role.color + '">' +
-          '<span class="role-badge-icon">' + role.icon + "</span>" +
-          '<span class="role-badge-name">' + role.name + "</span>" +
-        "</div>" +
-        '<div class="profile-stats">' +
-          '<div class="stat"><b>' + fmtDate(user.created) + "</b><span>Дата регистрации</span></div>" +
-          '<div class="stat"><b>' + fmtDate(user.lastLogin) + "</b><span>Последний вход</span></div>" +
-          '<div class="stat"><b>' + (user.access === "admin" ? "Админ" : "Пользователь") + "</b><span>Доступ</span></div>" +
-        "</div>" +
-        adminLink +
+        '<div class="profile-card" style="--rank-color:' + rank.color + ';--glow:' + rank.glow + '">' +
+          '<div class="avatar" style="box-shadow:0 0 28px ' + rank.glow + '">' + initial + '</div>' +
+          '<h2>' + user.username + '</h2>' +
+          '<div class="profile-rank" style="color:' + rank.color + ';border-color:' + rank.color + ';box-shadow:0 0 14px ' + rank.glow + '">' + rank.label + '</div>' +
+          '<p class="profile-email">' + (user.email || "E-mail не указан") + '</p>' +
+          '<div class="role-badge" style="--rc:' + role.color + '">' +
+            '<span class="role-badge-icon">' + role.icon + '</span>' +
+            '<span class="role-badge-name">' + role.name + '</span>' +
+          '</div>' +
+          '<div class="profile-stats">' +
+            '<div class="stat"><b>' + fmtDate(user.created) + '</b><span>Дата регистрации</span></div>' +
+            '<div class="stat"><b>' + fmtDate(user.lastLogin) + '</b><span>Последний вход</span></div>' +
+            '<div class="stat"><b>' + (isAdmin ? "Админ" : "Пользователь") + '</b><span>Доступ</span></div>' +
+          '</div>' +
+          '<div class="profile-perms-title">Мои права</div>' +
+          '<div class="profile-perms">' + permsHtml + '</div>' +
+          adminLink +
+        '</div>' +
         '<div class="role-picker" style="margin-top:1.25rem">' +
           '<label for="roleSelect">Ваша должность</label>' +
-          '<select class="input" id="roleSelect">' + roleOptions + "</select>" +
-        "</div>" +
+          '<select class="input" id="roleSelect">' + roleOptions + '</select>' +
+        '</div>' +
         '<button class="btn" id="saveRoleBtn">Сохранить должность</button>' +
 
         // Change password
@@ -192,10 +206,10 @@
         '<button class="btn btn-ghost" id="logoutBtn" style="margin-top:.6rem">Выйти из аккаунта</button>';
       show("profile");
 
-      document.getElementById("saveRoleBtn").addEventListener("click", function () {
+      document.getElementById("saveRoleBtn").addEventListener("click", async function () {
         const val = document.getElementById("roleSelect").value;
         try {
-          window.Auth.setRole(val);
+          await window.Auth.setRole(val);
           window.showToast("Должность обновлена: " + val);
           renderProfile();
         } catch (err) {
@@ -228,8 +242,8 @@
         }
       });
 
-      document.getElementById("logoutBtn").addEventListener("click", function () {
-        window.Auth.logout();
+      document.getElementById("logoutBtn").addEventListener("click", async function () {
+        await window.Auth.logout();
         window.showToast("Вы вышли из аккаунта");
         renderProfile();
       });
