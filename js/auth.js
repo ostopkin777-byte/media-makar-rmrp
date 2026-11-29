@@ -1,15 +1,28 @@
-// MEDIA MAKAR — client-side account system (localStorage)
-// Passwords are stored as salted SHA-256 hashes, never in plain text.
-// NOTE: this is a front-end demo auth. Real multi-device accounts need a backend
-// (Firebase Auth / Supabase). Everything below works fully offline in one browser.
+// MEDIA MAKAR — client-side account system
+// Supports two modes:
+//   1. Local (localStorage) — default, works without a server.
+//   2. Supabase — when config.js has supabaseUrl + supabaseAnonKey filled in.
+//
+// PASSWORD RULES (strong passwords):
+//   - Min 8 chars, one lowercase, one uppercase, one digit, one special char.
 
 (function () {
   "use strict";
 
-  const USERS_KEY = "rmrp_users";
-  const SESSION_KEY = "rmrp_session";
+  // ---------- config ----------
+  const CFG = typeof window !== "undefined" && window.MM_CONFIG ? window.MM_CONFIG : { supabaseUrl: "", supabaseAnonKey: "" };
+  const IS_SUPABASE = !!CFG.supabaseUrl && !!CFG.supabaseAnonKey;
+  let supabaseClient = null;
+  if (IS_SUPABASE && typeof require !== "undefined") {
+    // For bundlers
+    const { createClient } = require("@supabase/supabase-js");
+    supabaseClient = createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  } else if (IS_SUPABASE && typeof window !== "undefined") {
+    // Global supabase from CDN
+    supabaseClient = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  }
 
-  // Available positions (roles) for profiles
+  // ---------- ROLES ----------
   const ROLES = [
     { name: "Гражданский", icon: "👤", color: "#98a1b3" },
     { name: "Медик", icon: "🩺", color: "#34d399" },
@@ -31,7 +44,6 @@
   }
 
   // ---------- password rules ----------
-  // A "strong" password must satisfy ALL of these rules.
   const PASSWORD_RULES = [
     { id: "length", label: "Минимум 8 символов", test: (p) => p.length >= 8 },
     { id: "lower", label: "Строчная буква (a-z)", test: (p) => /[a-z]/.test(p) },
@@ -44,7 +56,6 @@
     return PASSWORD_RULES.map((r) => ({ id: r.id, label: r.label, ok: r.test(password || "") }));
   }
 
-  // Returns { ok, passed, total, percent, missing[] }
   function passwordStrength(password) {
     const checks = passwordChecks(password);
     const passed = checks.filter((c) => c.ok).length;
@@ -63,20 +74,17 @@
     return true;
   }
 
-  // ---------- storage helpers ----------
-  function readUsers() {
-    try {
-      return JSON.parse(localStorage.getItem(USERS_KEY)) || {};
-    } catch (e) {
-      return {};
-    }
-  }
+  // ---------- LOCAL (fallback) ----------
+  const USERS_KEY = "rmrp_users";
+  const SESSION_KEY = "rmrp_session";
 
-  function writeUsers(users) {
+  function readLocalUsers() {
+    try { return JSON.parse(localStorage.getItem(USERS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function writeLocalUsers(users) {
     localStorage.setItem(USERS_KEY, JSON.stringify(users));
   }
 
-  // ---------- crypto helpers ----------
   function randomSalt() {
     if (window.crypto && window.crypto.getRandomValues) {
       const arr = new Uint8Array(16);
@@ -86,7 +94,6 @@
     return Math.random().toString(36).slice(2) + Date.now().toString(36);
   }
 
-  // Fallback hash for non-secure contexts where crypto.subtle is unavailable (file://).
   function fallbackHash(str) {
     let h1 = 0xdeadbeef ^ str.length;
     let h2 = 0x41c6ce57 ^ str.length;
@@ -106,41 +113,116 @@
       try {
         const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
         return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-      } catch (e) {
-        /* fall through */
-      }
+      } catch (e) { /* fall through */ }
     }
     return fallbackHash(data);
   }
 
-  // ---------- session ----------
-  function getCurrentUsername() {
-    return localStorage.getItem(SESSION_KEY);
-  }
-
-  function getCurrentUser() {
-    const name = getCurrentUsername();
-    if (!name) return null;
-    const users = readUsers();
-    const user = users[name];
+  function getCurrentLocalUser() {
+    const key = localStorage.getItem(SESSION_KEY);
+    if (!key) return null;
+    const users = readLocalUsers();
+    const user = users[key];
     if (!user) return null;
     if (!user.role) user.role = DEFAULT_ROLE;
     if (typeof user.access !== "string") user.access = "user";
     return user;
   }
 
-  // ---------- public API ----------
+  // ---------- SUPABASE helpers ----------
+  let _sbSession = null;
+  let _sbProfile = null;
+
+  async function supabaseGetProfile() {
+    if (!supabaseClient) return null;
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    _sbSession = session;
+    if (!session) { _sbProfile = null; return null; }
+    const { data, error } = await supabaseClient.from("profiles").select("*").eq("id", session.user.id).single();
+    if (error || !data) return null;
+    _sbProfile = data;
+    return data;
+  }
+
+  async function supabaseUpdateProfile(profileData) {
+    if (!supabaseClient) return null;
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (!session) return null;
+    const { data, error } = await supabaseClient.from("profiles").update(profileData).eq("id", session.user.id).select().single();
+    if (error) throw error;
+    _sbProfile = data;
+    return data;
+  }
+
+  async function supabaseGetAllProfiles() {
+    if (!supabaseClient) return [];
+    const { data, error } = await supabaseClient.from("profiles").select("*");
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function supabaseSetAccess(userId, access) {
+    if (!supabaseClient) return null;
+    const { data, error } = await supabaseClient.from("profiles").update({ access }).eq("id", userId).select().single();
+    if (error) throw error;
+    return data;
+  }
+
+  async function supabaseDeleteUser(userId) {
+    if (!supabaseClient) return null;
+    const { error } = await supabaseClient.from("profiles").delete().eq("id", userId);
+    if (error) throw error;
+    await supabaseClient.auth.admin.deleteUser(userId);
+    return true;
+  }
+
+  async function supabaseResetPassword(userId, newPassword) {
+    if (!supabaseClient) return null;
+    const { error } = await supabaseClient.auth.admin.updateUserById(userId, { password: newPassword });
+    if (error) throw error;
+    return true;
+  }
+
+  // ---------- PUBLIC API ----------
   const Auth = {
+    async init() {
+      if (IS_SUPABASE && supabaseClient) {
+        await supabaseGetProfile();
+        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+          _sbSession = session;
+          if (session) await supabaseGetProfile();
+          else _sbProfile = null;
+          buildAuthWidget();
+        });
+        return _sbProfile;
+      }
+      return getCurrentLocalUser();
+    },
+
     current() {
-      return getCurrentUser();
+      if (IS_SUPABASE) {
+        if (!_sbProfile) return null;
+        return {
+          id: _sbProfile.id,
+          username: _sbProfile.username,
+          email: _sbProfile.email,
+          role: _sbProfile.role || DEFAULT_ROLE,
+          access: _sbProfile.access || "user",
+          created: _sbProfile.created_at ? Date.parse(_sbProfile.created_at) : null,
+          lastLogin: _sbProfile.last_login ? Date.parse(_sbProfile.last_login) : null,
+        };
+      }
+      return getCurrentLocalUser();
     },
 
     isLoggedIn() {
-      return !!getCurrentUser();
+      if (IS_SUPABASE) return !!_sbProfile;
+      return !!getCurrentLocalUser();
     },
 
     isAdmin() {
-      const u = getCurrentUser();
+      if (IS_SUPABASE) return !!_sbProfile && _sbProfile.access === "admin";
+      const u = getCurrentLocalUser();
       return !!u && u.access === "admin";
     },
 
@@ -150,24 +232,33 @@
     validatePassword,
 
     async register({ username, email, password }) {
+      validatePassword(password);
+
+      if (IS_SUPABASE) {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { data: { username } },
+        });
+        if (error) throw new Error(error.message);
+        // Profile created automatically by trigger; first user becomes admin.
+        return data.user;
+      }
+
+      // Local mode
       username = (username || "").trim();
       email = (email || "").trim();
       password = password || "";
 
       if (username.length < 3) throw new Error("Логин должен быть не короче 3 символов");
-      if (!/^[a-zA-Z0-9_.-]+$/.test(username))
-        throw new Error("Логин: только латиница, цифры, _ . -");
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-        throw new Error("Некорректный e-mail");
-      validatePassword(password);
+      if (!/^[a-zA-Z0-9_.-]+$/.test(username)) throw new Error("Логин: только латиница, цифры, _ . -");
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Некорректный e-mail");
 
       const key = username.toLowerCase();
-      const users = readUsers();
+      const users = readLocalUsers();
       if (users[key]) throw new Error("Пользователь с таким логином уже существует");
 
-      // The very first registered account becomes the administrator.
       const isFirst = Object.keys(users).length === 0;
-
       const salt = randomSalt();
       const hash = await hashPassword(password, salt);
 
@@ -181,15 +272,21 @@
         created: Date.now(),
         lastLogin: Date.now(),
       };
-      writeUsers(users);
+      writeLocalUsers(users);
       localStorage.setItem(SESSION_KEY, key);
       return users[key];
     },
 
     async login({ username, password }) {
+      if (IS_SUPABASE) {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email: username, password });
+        if (error) throw new Error(error.message);
+        return data.user;
+      }
+
       username = (username || "").trim().toLowerCase();
       password = password || "";
-      const users = readUsers();
+      const users = readLocalUsers();
       const user = users[username];
       if (!user) throw new Error("Пользователь не найден");
 
@@ -197,58 +294,72 @@
       if (hash !== user.hash) throw new Error("Неверный пароль");
 
       user.lastLogin = Date.now();
-      writeUsers(users);
+      writeLocalUsers(users);
       localStorage.setItem(SESSION_KEY, username);
       return user;
     },
 
-    logout() {
-      localStorage.removeItem(SESSION_KEY);
+    async logout() {
+      if (IS_SUPABASE && supabaseClient) {
+        await supabaseClient.auth.signOut();
+      } else {
+        localStorage.removeItem(SESSION_KEY);
+      }
     },
 
     async changePassword({ oldPassword, newPassword }) {
-      const key = getCurrentUsername();
+      validatePassword(newPassword);
+
+      if (IS_SUPABASE) {
+        const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+        if (error) throw new Error(error.message);
+        return true;
+      }
+
+      const key = localStorage.getItem(SESSION_KEY);
       if (!key) throw new Error("Вы не авторизованы");
-      const users = readUsers();
+      const users = readLocalUsers();
       const user = users[key];
       if (!user) throw new Error("Пользователь не найден");
 
       const oldHash = await hashPassword(oldPassword || "", user.salt);
       if (oldHash !== user.hash) throw new Error("Текущий пароль неверен");
 
-      validatePassword(newPassword);
-
       const salt = randomSalt();
       user.salt = salt;
       user.hash = await hashPassword(newPassword, salt);
-      writeUsers(users);
+      writeLocalUsers(users);
       return true;
     },
 
-    setRole(role) {
-      const key = getCurrentUsername();
+    async setRole(role) {
+      if (IS_SUPABASE) {
+        return await supabaseUpdateProfile({ role });
+      }
+
+      const key = localStorage.getItem(SESSION_KEY);
       if (!key) throw new Error("Вы не авторизованы");
       if (!ROLES.some((r) => r.name === role)) throw new Error("Неизвестная должность");
-      const users = readUsers();
+      const users = readLocalUsers();
       if (!users[key]) throw new Error("Пользователь не найден");
       users[key].role = role;
-      writeUsers(users);
+      writeLocalUsers(users);
       buildAuthWidget();
       return users[key];
     },
 
-    roles() {
-      return ROLES.slice();
-    },
-
-    roleInfo(name) {
-      return roleInfo(name);
-    },
+    roles() { return ROLES.slice(); },
+    roleInfo(name) { return roleInfo(name); },
 
     // ---------- admin: user management ----------
-    listUsers() {
+    async listUsers() {
       if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
-      const users = readUsers();
+
+      if (IS_SUPABASE) {
+        return await supabaseGetAllProfiles();
+      }
+
+      const users = readLocalUsers();
       return Object.keys(users).map((key) => ({
         key,
         username: users[key].username,
@@ -260,43 +371,61 @@
       }));
     },
 
-    setAccess(key, access) {
+    async setAccess(key, access) {
       if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
       if (access !== "admin" && access !== "user") throw new Error("Неверный уровень доступа");
-      const users = readUsers();
-      if (!users[key]) throw new Error("Пользователь не найден");
-      if (users[key].access === "admin" && access === "user") {
-        const admins = Object.keys(users).filter((k) => users[k].access === "admin");
-        if (admins.length <= 1) throw new Error("Нельзя снять права с последнего администратора");
+
+      if (IS_SUPABASE) {
+        return await supabaseSetAccess(key, access);
       }
-      users[key].access = access;
-      writeUsers(users);
+
+      // Local mode: enforce exactly ONE admin
+      const users = readLocalUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
+
+      if (access === "admin") {
+        // Promote target, demote everyone else
+        Object.keys(users).forEach((k) => { users[k].access = (k === key) ? "admin" : "user"; });
+      } else {
+        users[key].access = access;
+      }
+      writeLocalUsers(users);
       return true;
     },
 
-    deleteUser(key) {
+    async deleteUser(key) {
       if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
-      const users = readUsers();
+
+      if (IS_SUPABASE) {
+        return await supabaseDeleteUser(key);
+      }
+
+      const users = readLocalUsers();
       if (!users[key]) throw new Error("Пользователь не найден");
       if (users[key].access === "admin") {
         const admins = Object.keys(users).filter((k) => users[k].access === "admin");
         if (admins.length <= 1) throw new Error("Нельзя удалить последнего администратора");
       }
       delete users[key];
-      writeUsers(users);
-      if (getCurrentUsername() === key) localStorage.removeItem(SESSION_KEY);
+      writeLocalUsers(users);
+      if (localStorage.getItem(SESSION_KEY) === key) localStorage.removeItem(SESSION_KEY);
       return true;
     },
 
     async adminResetPassword(key, newPassword) {
       if (!Auth.isAdmin()) throw new Error("Доступ только для администратора");
-      const users = readUsers();
-      if (!users[key]) throw new Error("Пользователь не найден");
       validatePassword(newPassword);
+
+      if (IS_SUPABASE) {
+        return await supabaseResetPassword(key, newPassword);
+      }
+
+      const users = readLocalUsers();
+      if (!users[key]) throw new Error("Пользователь не найден");
       const salt = randomSalt();
       users[key].salt = salt;
       users[key].hash = await hashPassword(newPassword, salt);
-      writeUsers(users);
+      writeLocalUsers(users);
       return true;
     },
   };
@@ -306,11 +435,7 @@
   // ---------- UI helpers ----------
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
     }[c]));
   }
 
@@ -331,27 +456,44 @@
     const slot = document.getElementById("authSlot");
     if (!slot) return;
 
-    const user = Auth.current();
-    if (user) {
-      const initial = (user.username || "?").charAt(0).toUpperCase();
-      const role = roleInfo(user.role);
-      const adminStar = user.access === "admin" ? '<span class="auth-admin-star" title="Администратор">★</span>' : "";
-      slot.innerHTML =
-        '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
-        '<span class="avatar">' + escapeHtml(initial) + "</span>" +
-        '<span class="auth-name">' + escapeHtml(user.username) + adminStar + "</span>" +
-        '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
-        "</a>";
+    if (IS_SUPABASE && supabaseClient) {
+      const user = supabaseClient.auth.session()?.user;
+      if (user) {
+        const initial = (user.user_metadata?.username || user.email || "?").charAt(0).toUpperCase();
+        slot.innerHTML =
+          '<a class="auth-user" href="account.html">' +
+          '<span class="avatar">' + escapeHtml(initial) + "</span>" +
+          '<span class="auth-name">' + escapeHtml(user.user_metadata?.username || user.email) + "</span>" +
+          "</a>";
+      } else {
+        slot.innerHTML = '<a class="auth-btn" href="account.html">Войти</a>';
+      }
     } else {
-      slot.innerHTML =
-        '<a class="auth-btn" href="account.html">Войти</a>';
+      const user = getCurrentLocalUser();
+      if (user) {
+        const initial = (user.username || "?").charAt(0).toUpperCase();
+        const role = roleInfo(user.role);
+        const adminStar = user.access === "admin" ? '<span class="auth-admin-star" title="Администратор">★</span>' : "";
+        slot.innerHTML =
+          '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
+          '<span class="avatar">' + escapeHtml(initial) + "</span>" +
+          '<span class="auth-name">' + escapeHtml(user.username) + adminStar + "</span>" +
+          '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
+          "</a>";
+      } else {
+        slot.innerHTML = '<a class="auth-btn" href="account.html">Войти</a>';
+      }
     }
   }
 
-  // Re-render widget when localStorage changes in other tabs.
   window.addEventListener("storage", (e) => {
-    if (e.key === USERS_KEY || e.key === SESSION_KEY) buildAuthWidget();
+    if (!IS_SUPABASE && (e.key === USERS_KEY || e.key === SESSION_KEY)) buildAuthWidget();
   });
 
-  document.addEventListener("DOMContentLoaded", buildAuthWidget);
+  // Expose for pages that need to re-render the widget after an async init.
+  window.buildAuthWidget = buildAuthWidget;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    Auth.init().then(buildAuthWidget);
+  });
 })();

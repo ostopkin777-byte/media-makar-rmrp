@@ -97,6 +97,8 @@
   <p style="margin-top:0.5rem">Данные собраны с <a href="https://forum.rmrp.ru" target="_blank">форума RMRP</a></p>
 </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 <script>
   (function () {
@@ -276,9 +278,13 @@
       }
     });
 
-    // Build the header widget immediately, then show the right view.
-    document.addEventListener("DOMContentLoaded", renderProfile);
-    renderProfile();
+    // Build the header widget after auth init, then show the right view.
+    document.addEventListener("DOMContentLoaded", () => {
+      Auth.init().then(() => {
+        buildAuthWidget();
+        renderProfile();
+      });
+    });
   })();
 </script>
 </body>
