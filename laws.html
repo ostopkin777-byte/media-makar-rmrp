@@ -38,11 +38,7 @@
     </div>
   </section>
 
-  <div class="tabs" id="lawTabs">
-    <button class="tab-btn active" data-code="uk">&#9878; УК РФ</button>
-    <button class="tab-btn" data-code="koap">&#9878; КоАП РФ</button>
-    <button class="tab-btn" data-code="upk">&#9878; УПК РФ</button>
-  </div>
+  <div class="tabs" id="lawTabs"><!-- filled from LawStore.codes() --></div>
 
   <div id="lawContent"></div>
 </main>
@@ -67,11 +63,7 @@
       <div class="admin-row">
         <div class="form-group">
           <label for="pl_code">Кодекс</label>
-          <select class="input" id="pl_code">
-            <option value="uk">УК РФ</option>
-            <option value="koap">КоАП РФ</option>
-            <option value="upk">УПК РФ</option>
-          </select>
+          <select class="input" id="pl_code"><!-- filled from LawStore.codes() --></select>
         </div>
         <div class="form-group">
           <label for="pl_num">Номер статьи *</label>
@@ -144,6 +136,15 @@
     if (p.lic) a.push('лишение прав');
     return a.length ? a.join(' / ') : '—';
   }
+  function penaltyCustom(p) {
+    const a = [];
+    const uk = penaltyUK(p);
+    if (uk !== '—') a.push(uk);
+    if (p.time != null) a.push('⏱ до ' + p.time + ' ч/сут');
+    if (p.arrest) a.push('арест ' + p.arrest + ' сут.');
+    if (p.lic) a.push('лишение прав');
+    return a.length ? a.join(' · ') : '—';
+  }
   function stars(s) { return s ? ' · розыск ' + '★'.repeat(s) : ''; }
 
   const content = document.getElementById('lawContent');
@@ -152,9 +153,16 @@
   function render(filter) {
     const data = window.LawStore.all();
     const items = data[code];
-    if (!items) { content.innerHTML = '<p>Нет данных</p>'; return; }
+    if (!items || !items.length) {
+      content.innerHTML = '<div class="law-empty"><p>В этом кодексе пока нет статей</p>' +
+        '<p style="font-size:.85rem">Редакция добавит их через админ-панель</p></div>';
+      return;
+    }
     const q = (filter || '').toLowerCase().trim();
     const isUPK = (code === 'upk');
+    const isKoap = (code === 'koap');
+    const isCustom = window.LawStore.isCustomCode(code);
+    const numCls = 'law-article-num ' + code + (isCustom ? ' custom' : '');
     let html = '';
 
     items.forEach(ch => {
@@ -166,8 +174,10 @@
           let pen = '';
           if (isUPK) {
             pen = penaltyUPK(p);
-          } else if (code === 'koap') {
+          } else if (isKoap) {
             pen = penaltyKO(p);
+          } else if (isCustom) {
+            pen = penaltyCustom(p);
           } else {
             pen = penaltyUK(p) + stars(p.stars);
           }
@@ -181,7 +191,7 @@
         if (q && !artMatch && !partsHTML) return '';
         return '<div class="law-article">' +
           '<div class="law-article-head" data-art="' + esc(art.num) + '">' +
-          '<span class="law-article-num ' + code + '">' + esc(art.num) + '</span>' +
+          '<span class="' + numCls + '">' + esc(art.num) + '</span>' +
           '<span class="law-article-title">' + esc(art.title) + '</span>' +
           '<span class="law-article-arrow">&#8594;</span>' +
           '</div>' +
@@ -207,14 +217,39 @@
     });
   }
 
-  document.querySelectorAll('#lawTabs .tab-btn').forEach(b => {
-    b.addEventListener('click', function() {
-      document.querySelectorAll('#lawTabs .tab-btn').forEach(x => x.classList.remove('active'));
-      this.classList.add('active');
-      code = this.dataset.code;
-      render(document.getElementById('lawSearch').value);
-    });
+  // ---------- code tabs (base + custom, filled from LawStore) ----------
+  const tabsBox = document.getElementById('lawTabs');
+
+  function renderLawTabs() {
+    const codes = window.LawStore.codes();
+    if (!codes.some(c => c.id === code)) code = codes.length ? codes[0].id : 'uk';
+    tabsBox.innerHTML = codes.map(c =>
+      '<button class="tab-btn' + (c.id === code ? ' active' : '') + '" data-code="' + esc(c.id) + '"' +
+      (c.desc ? ' title="' + esc(c.desc) + '"' : '') + '>' +
+      (c.icon ? esc(c.icon) + ' ' : '') + esc(c.label) + '</button>'
+    ).join('');
+    populateCodeSelect();
+  }
+
+  tabsBox.addEventListener('click', function(e) {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn || btn.dataset.code === code) return;
+    tabsBox.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active');
+    code = btn.dataset.code;
+    render(document.getElementById('lawSearch').value);
   });
+
+  function populateCodeSelect() {
+    const sel = document.getElementById('pl_code');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = window.LawStore.codes().map(c =>
+      '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>'
+    ).join('');
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+    else sel.value = code;
+  }
 
   const overlay = document.getElementById('modalOverlay');
   const closeBtn = document.getElementById('modalClose');
@@ -233,7 +268,9 @@
     const count = (k) => (d[k] || []).reduce((s, ch) => s + (ch.articles || []).length, 0);
     const el = document.getElementById('lawStats');
     if (el) {
-      el.textContent = 'УК РФ (' + count('uk') + ' ст.), КоАП РФ (' + count('koap') + ' ст.), УПК РФ (' + count('upk') + ' ст.)';
+      el.textContent = window.LawStore.codes()
+        .map(c => c.label + ' (' + count(c.id) + ' ст.)')
+        .join(', ');
     }
   }
 
@@ -264,6 +301,8 @@
       location.href = "account.html";
       return;
     }
+    const sel = document.getElementById('pl_code');
+    if (sel) sel.value = code;
     proposeOverlay.classList.add('active');
   }
 
@@ -305,6 +344,13 @@
     btn.textContent = "Отправить на модерацию";
   });
 
+  window.addEventListener('laws:codes', function () {
+    renderLawTabs();
+    updateStats();
+    render(document.getElementById('lawSearch').value);
+  });
+
+  renderLawTabs();
   updateStats();
   render('');
 })();

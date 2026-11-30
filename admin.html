@@ -67,14 +67,12 @@
     <section class="tab-content" id="tab-laws">
       <div class="admin-toolbar">
         <button class="btn" id="addLawBtn" style="width:auto;padding:.7rem 1.2rem">+ Добавить статью</button>
+        <button class="btn btn-ghost" id="newCodeBtn" style="width:auto;padding:.7rem 1.2rem">+ Создать кодекс</button>
+        <button class="btn btn-ghost danger" id="delCodeBtn" style="width:auto;padding:.7rem 1.2rem" hidden>🗑 Удалить кодекс</button>
         <button class="btn btn-ghost" id="resetLawsBtn" style="width:auto;padding:.7rem 1.2rem">Сбросить к базовым</button>
         <span id="lawEditBadge" class="edit-badge" hidden>✏️ отредактировано</span>
       </div>
-      <div class="tabs" id="lawCodeTabs">
-        <button class="tab-btn active" data-code="uk">УК РФ</button>
-        <button class="tab-btn" data-code="koap">КоАП РФ</button>
-        <button class="tab-btn" data-code="upk">УПК РФ</button>
-      </div>
+      <div class="tabs" id="lawCodeTabs"><!-- filled from LawStore.codes() --></div>
 
       <!-- User law proposals (moderation) -->
       <div id="suggestionsWrap" hidden>
@@ -90,6 +88,35 @@
     </section>
   </div>
 </main>
+
+<!-- Custom code modal -->
+<div class="modal-overlay" id="codeOverlay">
+  <div class="modal">
+    <button class="modal-close" id="codeClose">&times;</button>
+    <h2>📕 Новый кодекс</h2>
+    <p style="color:var(--muted);font-size:.85rem;margin:.3rem 0 1rem">
+      Конституция РФ, федеральный закон, ведомственный приказ — что угодно. Статьи добавляются после создания.
+    </p>
+    <div class="modal-body">
+      <div class="admin-row">
+        <div class="form-group">
+          <label for="cc_label">Название *</label>
+          <input class="input" id="cc_label" placeholder="напр. Конституция РФ" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="cc_icon">Иконка</label>
+          <input class="input" id="cc_icon" placeholder="напр. 📕" autocomplete="off" maxlength="4">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="cc_desc">Описание</label>
+        <input class="input" id="cc_desc" placeholder="напр. Основной закон" autocomplete="off">
+      </div>
+      <p class="form-msg" id="codeMsg"></p>
+      <button class="btn" id="codeCreate">Создать кодекс</button>
+    </div>
+  </div>
+</div>
 
 <footer class="footer">
   <p>&copy; 2026 MEDIA MAKAR. Фан-проект, не связан с администрацией RMRP.</p>
@@ -374,6 +401,39 @@
   var lawEditor = document.getElementById("lawEditor");
   var editingLawArticle = null; // {code, oldNum}
   var lawCode = "uk";
+  var lawCodeTabs = document.getElementById("lawCodeTabs");
+  var delCodeBtn = document.getElementById("delCodeBtn");
+
+  function codeLabel(id) {
+    var found = window.LawStore.codes().find(function (c) { return c.id === id; });
+    return found ? found.label : id;
+  }
+
+  function renderLawCodeTabs() {
+    var codes = window.LawStore.codes();
+    if (!codes.some(function (c) { return c.id === lawCode; })) lawCode = codes.length ? codes[0].id : "uk";
+    lawCodeTabs.innerHTML = codes.map(function (c) {
+      return '<button class="tab-btn' + (c.id === lawCode ? ' active' : '') + '" data-code="' + esc(c.id) + '"' +
+        (c.desc ? ' title="' + esc(c.desc) + '"' : '') + '>' +
+        (c.icon ? esc(c.icon) + ' ' : '') + esc(c.label) + '</button>';
+    }).join("");
+    syncCodeActions();
+  }
+
+  function syncCodeActions() {
+    delCodeBtn.hidden = !window.LawStore.isCustomCode(lawCode);
+    delCodeBtn.textContent = "🗑 Удалить " + codeLabel(lawCode);
+  }
+
+  lawCodeTabs.addEventListener("click", function (e) {
+    var btn = e.target.closest(".tab-btn");
+    if (!btn || btn.dataset.code === lawCode) return;
+    lawCodeTabs.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+    lawCode = btn.dataset.code;
+    syncCodeActions();
+    renderLawAdmin();
+  });
 
   function buildPartRow(p) {
     p = p || {};
@@ -493,9 +553,10 @@
       byChapter[ch].forEach(function (item) {
         var a = item.article;
         var partCount = (a.parts || []).length;
+        var numCls = 'law-article-num ' + lawCode + (window.LawStore.isCustomCode(lawCode) ? ' custom' : '');
         html += '<div class="law-admin-item">' +
           '<div class="law-admin-item-head">' +
-            '<span class="law-article-num ' + lawCode + '">' + esc(a.num) + '</span>' +
+            '<span class="' + numCls + '">' + esc(a.num) + '</span>' +
             '<span class="law-article-title">' + esc(a.title) + '</span>' +
             '<span style="color:var(--muted);font-size:.78rem;margin-left:.5rem">' + partCount + ' ч.</span>' +
           '</div>' +
@@ -539,16 +600,6 @@
     document.getElementById("lawEditBadge").hidden = !window.LawStore.isEdited();
   }
 
-  // Code tabs
-  document.querySelectorAll("#lawCodeTabs .tab-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      document.querySelectorAll("#lawCodeTabs .tab-btn").forEach(function (b) { b.classList.remove("active"); });
-      this.classList.add("active");
-      lawCode = this.dataset.code;
-      renderLawAdmin();
-    });
-  });
-
   document.getElementById("addLawBtn").addEventListener("click", function () {
     editingLawArticle = null;
     lawForm(null);
@@ -562,11 +613,62 @@
     renderLawAdmin();
   });
 
+  // ---------- custom codes (Constitution, federal laws, ...) ----------
+  var codeOverlay = document.getElementById("codeOverlay");
+
+  function openCodeModal() {
+    ["cc_label", "cc_desc", "cc_icon"].forEach(function (id) { document.getElementById(id).value = ""; });
+    document.getElementById("codeMsg").textContent = "";
+    codeOverlay.classList.add("active");
+    document.getElementById("cc_label").focus();
+  }
+  function closeCodeModal() { codeOverlay.classList.remove("active"); }
+
+  document.getElementById("newCodeBtn").addEventListener("click", openCodeModal);
+  document.getElementById("codeClose").addEventListener("click", closeCodeModal);
+  codeOverlay.addEventListener("click", function (e) { if (e.target === codeOverlay) closeCodeModal(); });
+
+  document.getElementById("codeCreate").addEventListener("click", function () {
+    var msg = document.getElementById("codeMsg");
+    try {
+      var created = window.LawStore.createCode(
+        document.getElementById("cc_label").value,
+        document.getElementById("cc_desc").value,
+        document.getElementById("cc_icon").value
+      );
+      lawCode = created.id;
+      renderLawCodeTabs();
+      renderLawAdmin();
+      closeCodeModal();
+      window.showToast("Кодекс «" + created.label + "» создан");
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+
+  delCodeBtn.addEventListener("click", function () {
+    var label = codeLabel(lawCode);
+    if (!confirm("Удалить кодекс «" + label + "» и все его статьи?")) return;
+    try {
+      window.LawStore.removeCode(lawCode);
+      lawCode = "uk";
+      renderLawCodeTabs();
+      renderLawAdmin();
+      renderSuggestions();
+      window.showToast("Кодекс «" + label + "» удалён");
+    } catch (err) { window.showToast(err.message); }
+  });
+
+  window.addEventListener("laws:codes", function () {
+    renderLawCodeTabs();
+    renderLawAdmin();
+    renderSuggestions();
+  });
+
   // ---------- suggestions moderation ----------
   var suggestionsWrap = document.getElementById("suggestionsWrap");
   var suggestionsList = document.getElementById("suggestionsList");
   var suggCache = [];
-  var CODE_LABELS = { uk: "УК РФ", koap: "КоАП РФ", upk: "УПК РФ" };
 
   async function renderSuggestions() {
     try {
@@ -583,11 +685,12 @@
     document.getElementById("suggCount").textContent = suggCache.length;
 
     suggestionsList.innerHTML = suggCache.map(function (s) {
+      var numCls = 'law-article-num ' + esc(s.code) + (window.LawStore.isCustomCode(s.code) ? ' custom' : '');
       return '<div class="sugg-card">' +
         '<div class="sugg-head">' +
-          '<span class="law-article-num ' + esc(s.code) + '">' + esc(s.num) + '</span>' +
+          '<span class="' + numCls + '">' + esc(s.num) + '</span>' +
           '<strong>' + esc(s.title) + '</strong>' +
-          '<span class="sugg-meta">' + esc(CODE_LABELS[s.code] || s.code) +
+          '<span class="sugg-meta">' + esc(codeLabel(s.code)) +
             ' · ' + esc(s.chapter) + ' · от <b>' + esc(s.username) + '</b> · ' + fmtDate(s.created_at ? Date.parse(s.created_at) : null) + '</span>' +
         '</div>' +
         '<div class="sugg-body">' + esc(s.description) +
@@ -605,7 +708,7 @@
       b.addEventListener("click", async function () {
         var s = suggCache.find(function (x) { return String(x.id) === b.dataset.approve; });
         if (!s) return;
-        if (!confirm("Добавить статью «" + s.num + " " + s.title + "» в " + (CODE_LABELS[s.code] || s.code) + "?")) return;
+        if (!confirm("Добавить статью «" + s.num + " " + s.title + "» в " + codeLabel(s.code) + "?")) return;
         try {
           var part = { num: String(s.num), desc: s.description };
           if (s.penalty) part.note = s.penalty;
@@ -639,6 +742,7 @@
     buildAuthWidget();
     if (checkAccess()) {
       renderNews();
+      renderLawCodeTabs();
       renderLawAdmin();
       renderSuggestions();
       renderUsers();

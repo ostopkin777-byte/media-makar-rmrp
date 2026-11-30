@@ -2,6 +2,11 @@
 -- Run in Supabase SQL Editor. Creates a profiles table that mirrors auth.users,
 -- with profession (role), access level, and a hard "exactly one admin" rule.
 
+-- ============================================================================
+-- Migration: remove old code check so custom codes work
+-- ============================================================================
+ALTER TABLE public.law_suggestions DROP CONSTRAINT IF EXISTS law_suggestions_code_check;
+
 -- 1) Profiles table (id links to auth.users)
 create table if not exists public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
@@ -89,7 +94,7 @@ create table if not exists public.law_suggestions (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid references auth.users (id) on delete set null,
   username    text not null default 'user',
-  code        text not null check (code in ('uk', 'koap', 'upk')),
+  code        text not null,
   num         text not null,
   title       text not null,
   tags        text not null default '',
