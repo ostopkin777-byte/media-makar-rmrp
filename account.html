@@ -112,6 +112,12 @@
     const loginMsg = document.getElementById("loginMsg");
     const registerMsg = document.getElementById("registerMsg");
 
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]);
+      });
+    }
+
     function show(view) {
       loginView.hidden = view !== "login";
       registerView.hidden = view !== "register";
