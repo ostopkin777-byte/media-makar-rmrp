@@ -396,6 +396,9 @@
       if (IS_SUPABASE) {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email: username, password });
         if (error) throw new Error(error.message);
+        // Профиль подтягивается в onAuthStateChange — ждём его явно.
+        await supabaseGetProfile();
+        buildAuthWidget();
         return data.user;
       }
 
