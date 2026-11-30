@@ -49,27 +49,10 @@ create policy "profiles_delete_admin" on public.profiles
     exists (select 1 from public.profiles p where p.id = auth.uid() and p.access = 'admin')
   );
 
--- 3) ENFORCE "exactly one admin": whenever a row is set to admin, demote all others.
-create or replace function public.enforce_single_admin()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if new.access = 'admin' then
-    update public.profiles
-      set access = 'user'
-      where access = 'admin' and id is distinct from new.id;
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists trg_enforce_single_admin on public.profiles;
-create trigger trg_enforce_single_admin
-  before insert or update of access on public.profiles
-  for each row execute function public.enforce_single_admin();
+-- 3) No longer enforcing "exactly one admin". Multiple admins allowed.
+-- Old trigger removed. You can drop it in SQL Editor:
+--   drop trigger if exists trg_enforce_single_admin on public.profiles;
+--   drop function if exists public.enforce_single_admin();
 
 -- 4) Auto-create a profile row on signup; first ever user becomes admin.
 create or replace function public.handle_new_user()
@@ -85,13 +68,12 @@ begin
   uname := coalesce(new.raw_user_meta_data ->> 'username', split_part(new.email, '@', 1));
   select exists (select 1 from public.profiles where access = 'admin') into has_admin;
 
-  insert into public.profiles (id, username, email, role, access)
+  insert into public.profiles (id, username, email, role, access, permissions)
   values (new.id, uname, new.email, 'Гражданский',
-          case when has_admin then 'user' else 'admin' end)
+          case when has_admin then 'user' else 'admin' end, '{}'::jsonb)
   on conflict (id) do nothing;
   return new;
-end;
-$$;
+end; $$;
 
 drop trigger if exists trg_handle_new_user on auth.users;
 create trigger trg_handle_new_user

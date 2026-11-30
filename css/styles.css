@@ -1470,3 +1470,52 @@ img { max-width: 100%; display: block; }
    ========================================================================== */
 .page-hero.bg-justice  { background-image: url('../assets/images/justice-female.png'); }
 .page-hero.bg-kremlin  { background-image: url('../assets/images/kremlin-tower.png'); }
+
+/* ==========================================================================
+   UPK article number styling
+   ========================================================================== */
+.law-article-num.upk {
+  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(167,139,250,0.35);
+}
+
+/* ==========================================================================
+   Improved page-hero visual polish
+   ========================================================================== */
+.page-hero .hero-title-glow {
+  font-size: clamp(2.4rem, 7vw, 4.2rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, #ffffff 0%, #b9c0d4 30%, #7c5cff 50%, #22d3ee 70%, #ffffff 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradientShift 4s ease-in-out infinite;
+}
+@keyframes gradientShift {
+  0% { background-position: 0% center; }
+  50% { background-position: 100% center; }
+  100% { background-position: 0% center; }
+}
+
+/* Floating particles behind page-hero */
+.page-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(11,13,20,0.25) 0%, rgba(11,13,20,0.55) 45%, rgba(11,13,20,0.95) 100%),
+    linear-gradient(90deg, rgba(11,13,20,0.7) 0%, rgba(11,13,20,0.15) 50%, rgba(11,13,20,0.7) 100%);
+  z-index: -1;
+}
+.page-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 40% at 20% 80%, rgba(124,92,255,0.12), transparent 60%),
+              radial-gradient(ellipse 50% 35% at 80% 60%, rgba(34,211,238,0.08), transparent 55%);
+  z-index: -1;
+  pointer-events: none;
+}

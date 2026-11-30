@@ -27,16 +27,17 @@
   <section class="page-hero bg-justice">
     <h1 class="section-title">Памятка по законам <span>RMRP</span></h1>
     <p style="color:var(--muted);font-size:.95rem;margin:0">
-      71 статья УК РФ и 84 статьи КоАП РФ — поиск по номеру, названию или ключевым словам
+      УК РФ (71 статья), КоАП РФ (84 статьи) и УПК РФ (48 статей) — поиск по номеру, названию или ключевым словам
     </p>
     <div class="search-box" style="max-width:640px">
-      <input type="text" id="lawSearch" placeholder="Поиск: 158, кража, 9.4, хулиганство…" autocomplete="off">
+      <input type="text" id="lawSearch" placeholder="Поиск: 158, кража, задержание, обыск…" autocomplete="off">
     </div>
   </section>
 
   <div class="tabs" id="lawTabs">
-    <button class="tab-btn active" data-code="uk">&#9878; Уголовный кодекс</button>
+    <button class="tab-btn active" data-code="uk">&#9878; УК РФ</button>
     <button class="tab-btn" data-code="koap">&#9878; КоАП РФ</button>
+    <button class="tab-btn" data-code="upk">&#9878; УПК РФ</button>
   </div>
 
   <div id="lawContent"></div>
@@ -64,6 +65,12 @@
   "use strict";
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+  function penaltyUPK(p) {
+    const a = [];
+    if (p.time != null) a.push('⏱ до ' + p.time + ' ч/сут');
+    if (p.note) a.push('📜 ' + esc(p.note));
+    return a.length ? a.join(' · ') : '—';
+  }
   function penaltyUK(p) {
     const a = [];
     if (p.years) a.push((p.ymin ? p.ymin + '–' : '') + p.years + ' г.');
@@ -90,21 +97,28 @@
     const items = window.ZAKON[code];
     if (!items) { content.innerHTML = '<p>Нет данных</p>'; return; }
     const q = (filter || '').toLowerCase().trim();
+    const isUPK = (code === 'upk');
     let html = '';
 
     items.forEach(ch => {
       const artHTML = ch.articles.map(art => {
         const artMatch = !q || art.num.includes(q) || art.title.toLowerCase().includes(q) || (art.tags || '').toLowerCase().includes(q);
         const partsHTML = art.parts.map(p => {
-          const pMatch = !q || p.num.includes(q) || p.desc.toLowerCase().includes(q);
+          const pMatch = !q || (p.num && p.num.includes(q)) || p.desc.toLowerCase().includes(q) || (p.note || '').toLowerCase().includes(q);
           if (q && !artMatch && !pMatch) return '';
-          const pen = code === 'uk' ? penaltyUK(p) : penaltyKO(p);
-          const extra = code === 'uk' ? stars(p.stars) : '';
-          const note = p.note ? ' <i class="law-note">(' + esc(p.note) + ')</i>' : '';
+          let pen = '';
+          if (isUPK) {
+            pen = penaltyUPK(p);
+          } else if (code === 'koap') {
+            pen = penaltyKO(p);
+          } else {
+            pen = penaltyUK(p) + stars(p.stars);
+          }
+          const note = (p.note && !isUPK) ? ' <i class="law-note">(' + esc(p.note) + ')</i>' : '';
           return '<div class="law-part">' +
-            '<span class="law-part-num">' + esc(p.num) + '</span>' +
+            '<span class="law-part-num">' + esc(p.num || '') + '</span>' +
             '<span class="law-part-desc">' + esc(p.desc) + note + '</span>' +
-            '<span class="law-part-pen">' + pen + extra + '</span>' +
+            '<span class="law-part-pen">' + pen + '</span>' +
             '</div>';
         }).join('');
         if (q && !artMatch && !partsHTML) return '';
@@ -117,7 +131,6 @@
           '<div class="law-article-parts">' + partsHTML + '</div>' +
           '</div>';
       }).join('');
-
       if (artHTML) {
         html += '<div class="law-chapter">' +
           '<div class="law-chapter-title">' + esc(ch.chapter) + '</div>' +

@@ -522,16 +522,10 @@
         return await supabaseUpdateAccess(key, access);
       }
 
-      // Local mode: enforce exactly ONE admin
+      // Local mode: allow multiple admins
       const users = readLocalUsers();
       if (!users[key]) throw new Error("Пользователь не найден");
-
-      if (access === "admin") {
-        // Promote target, demote everyone else
-        Object.keys(users).forEach((k) => { users[k].access = (k === key) ? "admin" : "user"; });
-      } else {
-        users[key].access = access;
-      }
+      users[key].access = access;
       writeLocalUsers(users);
       return true;
     },
@@ -545,10 +539,6 @@
 
       const users = readLocalUsers();
       if (!users[key]) throw new Error("Пользователь не найден");
-      if (users[key].access === "admin") {
-        const admins = Object.keys(users).filter((k) => users[k].access === "admin");
-        if (admins.length <= 1) throw new Error("Нельзя удалить последнего администратора");
-      }
       delete users[key];
       writeLocalUsers(users);
       if (localStorage.getItem(SESSION_KEY) === key) localStorage.removeItem(SESSION_KEY);
