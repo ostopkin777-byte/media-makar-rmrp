@@ -173,6 +173,12 @@
       const adminLink = isAdmin
         ? '<a class="admin-link" href="admin.html">⚙️ Открыть админ-панель</a>' : "";
 
+      const permsHtml = permsList.map(function (p) {
+        const has = isAdmin || !!(user.perms && user.perms[p.id]);
+        return '<span class="permission-chip ' + p.id + (has ? ' on' : '') + '">' +
+          (has ? '✓ ' : '✗ ') + p.label + '</span>';
+      }).join("");
+
       profileView.innerHTML =
         '<div class="profile-card" style="--rank-color:' + rank.color + ';--glow:' + rank.glow + '">' +
           '<div class="avatar" style="box-shadow:0 0 28px ' + rank.glow + '">' + initial + '</div>' +

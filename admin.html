@@ -448,7 +448,7 @@
         if (p.num || p.desc) { parts.push(p); }
       });
 
-      var articleData = { num: num, title: title, tags: tags, parts: parts, chapter: chapter };
+      var articleData = { num: num, title: title, tags: tags, parts: parts };
       var oldNum = isNew ? null : editingLawArticle.oldNum;
       try {
         window.LawStore.upsertArticle(lawCode, chapter, articleData, oldNum);
@@ -506,7 +506,9 @@
         var art = window.LawStore.findArticle(lawCode, this.dataset.editlaw);
         if (!art) return;
         editingLawArticle = { code: lawCode, oldNum: art.article.num };
-        lawForm(art.article);
+        var copy = JSON.parse(JSON.stringify(art.article));
+        copy.chapter = art.chapter;
+        lawForm(copy);
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
