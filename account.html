@@ -155,19 +155,17 @@
       const permsList = window.Auth.permissions();
       const isAdmin = user.access === "admin";
 
-      const roleOptions = window.Auth.roles().map(function (r) {
-        return '<option value="' + r.name + '"' + (r.name === user.role ? " selected" : "") + ">" +
-          r.icon + " " + r.name + "</option>";
+      const roleTiles = window.Auth.roles().map(function (r) {
+        const sel = r.name === user.role;
+        return '<button class="role-tile' + (sel ? ' selected' : '') + '" data-role="' + esc(r.name) + '" style="--rc:' + r.color + '">' +
+          '<span class="role-tile-icon">' + r.icon + '</span>' +
+          '<span class="role-tile-name">' + r.name + '</span>' +
+          (sel ? '<span class="role-tile-check">✓</span>' : '') +
+          '</button>';
       }).join("");
-
+      const showRole = localStorage.getItem("mm_show_role") !== "0";
       const adminLink = isAdmin
         ? '<a class="admin-link" href="admin.html">⚙️ Открыть админ-панель</a>' : "";
-
-      const permsHtml = permsList.map(function (p) {
-        const has = isAdmin || !!(user.perms && user.perms[p.id]);
-        return '<span class="permission-chip ' + p.id + (has ? ' on' : '') + '">' +
-          (has ? '✓ ' : '✗ ') + p.label + '</span>';
-      }).join("");
 
       profileView.innerHTML =
         '<div class="profile-card" style="--rank-color:' + rank.color + ';--glow:' + rank.glow + '">' +
@@ -189,10 +187,11 @@
           adminLink +
         '</div>' +
         '<div class="role-picker" style="margin-top:1.25rem">' +
-          '<label for="roleSelect">Ваша должность</label>' +
-          '<select class="input" id="roleSelect">' + roleOptions + '</select>' +
+          '<label>Ваша должность</label>' +
+          '<div class="role-grid" id="roleGrid">' + roleTiles + '</div>' +
+          '<label class="role-show-toggle"><input type="checkbox" id="showRoleToggle"' + (showRole ? ' checked' : '') + '> Показывать должность в шапке сайта</label>' +
+          '<button class="btn" id="saveRoleBtn">Сохранить должность</button>' +
         '</div>' +
-        '<button class="btn" id="saveRoleBtn">Сохранить должность</button>' +
 
         // Change password
         '<div class="pw-change">' +
@@ -211,7 +210,8 @@
       show("profile");
 
       document.getElementById("saveRoleBtn").addEventListener("click", async function () {
-        const val = document.getElementById("roleSelect").value;
+        const selected = profileView.querySelector(".role-tile.selected");
+        const val = selected ? selected.dataset.role : user.role;
         try {
           await window.Auth.setRole(val);
           window.showToast("Должность обновлена: " + val);
@@ -219,6 +219,26 @@
         } catch (err) {
           window.showToast(err.message);
         }
+      });
+
+      // Role grid: click to select (visual only until saved)
+      profileView.querySelectorAll(".role-tile").forEach(function (tile) {
+        tile.addEventListener("click", function () {
+          profileView.querySelectorAll(".role-tile").forEach(function (t) {
+            t.classList.remove("selected");
+            const c = t.querySelector(".role-tile-check");
+            if (c) c.remove();
+          });
+          this.classList.add("selected");
+          this.insertAdjacentHTML("beforeend", '<span class="role-tile-check">✓</span>');
+        });
+      });
+
+      // Show-role toggle (per-device display preference)
+      document.getElementById("showRoleToggle").addEventListener("change", function () {
+        localStorage.setItem("mm_show_role", this.checked ? "1" : "0");
+        window.buildAuthWidget();
+        window.showToast(this.checked ? "Должность видна в шапке" : "Должность скрыта из шапки");
       });
 
       const cpNew = document.getElementById("cpNew");

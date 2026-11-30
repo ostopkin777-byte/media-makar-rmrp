@@ -588,19 +588,24 @@
   function buildAuthWidget() {
     const slot = document.getElementById("authSlot");
     if (!slot) return;
+    const showRole = localStorage.getItem("mm_show_role") !== "0";
 
     if (IS_SUPABASE && supabaseClient && _sbProfile) {
       const p = _sbProfile;
       const perms = p.permissions ? normalizePermissions(p.permissions) : {};
       const rank = rankOf(p.access, perms);
+      const role = roleInfo(p.role);
       const initial = (p.username || p.email || "?").charAt(0).toUpperCase();
       const rankBadge = p.access === "admin"
         ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
         : '';
+      const roleText = showRole
+        ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escHtml(role.name) + '</span>'
+        : '';
       slot.innerHTML =
         '<a class="auth-user" href="account.html">' +
-        '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
-        '<span class="auth-name">' + escapeHtml(p.username) + rankBadge + "</span>" +
+        '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escHtml(initial) + "</span>" +
+        '<span class="auth-name">' + escHtml(p.username) + rankBadge + roleText + "</span>" +
         "</a>";
     } else {
       const user = getCurrentLocalUser();
@@ -612,10 +617,13 @@
         const rankBadge = user.access === "admin"
           ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
           : '';
+        const roleText = showRole
+          ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escHtml(role.name) + '</span>'
+          : '';
         slot.innerHTML =
-          '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
-          '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
-          '<span class="auth-name">' + escapeHtml(user.username) + rankBadge + "</span>" +
+          '<a class="auth-user" href="account.html" title="' + escHtml(role.name) + ' · Мой профиль">' +
+          '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escHtml(initial) + "</span>" +
+          '<span class="auth-name">' + escHtml(user.username) + rankBadge + roleText + "</span>" +
           '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
           "</a>";
       } else {

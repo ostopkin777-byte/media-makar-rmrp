@@ -27,10 +27,13 @@
   <section class="page-hero bg-justice">
     <h1 class="section-title">Памятка по законам <span>RMRP</span></h1>
     <p style="color:var(--muted);font-size:.95rem;margin:0">
-      УК РФ (71 статья), КоАП РФ (84 статьи) и УПК РФ (48 статей) — поиск по номеру, названию или ключевым словам
+      <span id="lawStats"></span> — поиск по номеру, названию или ключевым словам
     </p>
     <div class="search-box" style="max-width:640px">
       <input type="text" id="lawSearch" placeholder="Поиск: 158, кража, задержание, обыск…" autocomplete="off">
+      <div class="search-box-actions">
+        <button class="btn btn-ghost" id="randomLawBtn" style="width:auto;padding:.5rem 1rem;font-size:.82rem">🎲 Случайная статья</button>
+      </div>
     </div>
   </section>
 
@@ -60,6 +63,7 @@
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/zakon-data.js"></script>
+<script src="js/law-store.js"></script>
 <script>
 (function() {
   "use strict";
@@ -94,7 +98,8 @@
   let code = 'uk';
 
   function render(filter) {
-    const items = window.ZAKON[code];
+    const data = window.LawStore.all();
+    const items = data[code];
     if (!items) { content.innerHTML = '<p>Нет данных</p>'; return; }
     const q = (filter || '').toLowerCase().trim();
     const isUPK = (code === 'upk');
@@ -170,6 +175,35 @@
     t = setTimeout(() => render(this.value), 220);
   });
 
+  // ---------- stats + random article ----------
+  function updateStats() {
+    const d = window.LawStore.all();
+    const count = (k) => (d[k] || []).reduce((s, ch) => s + (ch.articles || []).length, 0);
+    const el = document.getElementById('lawStats');
+    if (el) {
+      el.textContent = 'УК РФ (' + count('uk') + ' ст.), КоАП РФ (' + count('koap') + ' ст.), УПК РФ (' + count('upk') + ' ст.)';
+    }
+  }
+
+  document.getElementById('randomLawBtn').addEventListener('click', function () {
+    const list = window.LawStore.listArticles(code);
+    if (!list.length) return;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    document.getElementById('lawSearch').value = pick.article.num;
+    render(pick.article.num);
+    const head = content.querySelector('[data-art="' + pick.article.num + '"]');
+    if (head) {
+      head.parentElement.classList.add('open');
+      head.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+
+  window.addEventListener('laws:changed', function () {
+    updateStats();
+    render(document.getElementById('lawSearch').value);
+  });
+
+  updateStats();
   render('');
 })();
 </script>

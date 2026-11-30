@@ -44,6 +44,7 @@
 
     <div class="tabs" id="adminTabs">
       <button class="tab-btn active" data-tab="news">📰 Новости</button>
+      <button class="tab-btn" data-tab="laws">⚖️ Законы</button>
       <button class="tab-btn" data-tab="users">👥 Пользователи</button>
     </div>
 
@@ -61,6 +62,22 @@
     <section class="tab-content" id="tab-users">
       <div id="usersList" class="admin-list"></div>
     </section>
+
+    <!-- Laws tab -->
+    <section class="tab-content" id="tab-laws">
+      <div class="admin-toolbar">
+        <button class="btn" id="addLawBtn" style="width:auto;padding:.7rem 1.2rem">+ Добавить статью</button>
+        <button class="btn btn-ghost" id="resetLawsBtn" style="width:auto;padding:.7rem 1.2rem">Сбросить к базовым</button>
+        <span id="lawEditBadge" class="edit-badge" hidden>✏️ отредактировано</span>
+      </div>
+      <div class="tabs" id="lawCodeTabs">
+        <button class="tab-btn active" data-code="uk">УК РФ</button>
+        <button class="tab-btn" data-code="koap">КоАП РФ</button>
+        <button class="tab-btn" data-code="upk">УПК РФ</button>
+      </div>
+      <div id="lawEditor" class="admin-editor" hidden></div>
+      <div id="lawAdminList" class="admin-list"></div>
+    </section>
   </div>
 </main>
 
@@ -73,6 +90,8 @@
 <script src="js/auth.js"></script>
 <script src="js/news-data.js"></script>
 <script src="js/news-store.js"></script>
+<script src="js/zakon-data.js"></script>
+<script src="js/law-store.js"></script>
 <script>
 (function () {
   "use strict";
@@ -340,11 +359,203 @@
     });
   }
 
+  // ---------- law management ----------
+  var lawAdminList = document.getElementById("lawAdminList");
+  var lawEditor = document.getElementById("lawEditor");
+  var editingLawArticle = null; // {code, oldNum}
+  var lawCode = "uk";
+
+  function buildPartRow(p) {
+    p = p || {};
+    return '<div class="part-row">' +
+      '<div class="form-group"><label>Номер</label><input class="input" data-p="num" value="' + esc(String(p.num || "")) + '" placeholder="1.1"></div>' +
+      '<div class="form-group"><label>Описание</label><input class="input" data-p="desc" value="' + esc(String(p.desc || "")) + '" placeholder="Описание"></div>' +
+      '<div class="form-group"><label>Годы</label><input class="input" data-p="years" type="number" value="' + (p.years || "") + '" placeholder="7"></div>' +
+      '<div class="form-group"><label>Мин. годы</label><input class="input" data-p="ymin" type="number" value="' + (p.ymin || "") + '" placeholder="3"></div>' +
+      '<div class="form-group"><label>Штраф ₽</label><input class="input" data-p="fine" type="number" value="' + (p.fine || "") + '" placeholder="500000"></div>' +
+      '<div class="form-group"><label>Звёзды (0-4)</label><input class="input" data-p="stars" type="number" min="0" max="4" value="' + (p.stars || "") + '" placeholder=""></div>' +
+      '<div class="form-group"><label>Срок (ч/сут)</label><input class="input" data-p="time" type="number" value="' + (p.time || "") + '" placeholder="48"></div>' +
+      '<div class="form-group"><label>Арест сут.</label><input class="input" data-p="arrest" type="number" value="' + (p.arrest || "") + '" placeholder=""></div>' +
+      '<div class="form-group"><label>Лишение прав</label><input type="checkbox" data-p="lic" style="width:20px;height:20px;accent-color:var(--accent)"' + (p.lic ? ' checked' : '') + '></div>' +
+      '<div class="form-group"><label>Пометка</label><input class="input" data-p="note" value="' + esc(String(p.note || "")) + '" placeholder="48 часов"></div>' +
+      '<button class="btn btn-ghost" data-del-part style="width:auto;padding:.35rem .7rem;margin-top:.2rem">✕ Удалить часть</button>' +
+    '</div>';
+  }
+
+  function lawForm(art) {
+    var data = window.LawStore.all();
+    var chs = window.LawStore.chapters(lawCode);
+    var options = chs.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join("");
+
+    var article = art || { num: "", title: "", tags: "", parts: [] };
+    var isNew = !art;
+    var partsHtml = (article.parts || []).map(function (p) { return buildPartRow(p); }).join("");
+
+    lawEditor.hidden = false;
+    lawEditor.innerHTML =
+      '<h3>' + (isNew ? "Новая статья" : "Редактирование " + esc(article.num)) + '</h3>' +
+      '<div class="admin-row">' +
+        '<div class="form-group"><label>Номер</label><input class="input" id="lf_num" value="' + esc(article.num) + '" placeholder="158"></div>' +
+        '<div class="form-group"><label>Название</label><input class="input" id="lf_title" value="' + esc(article.title) + '" placeholder="Кража"></div>' +
+        '<div class="form-group"><label>Теги</label><input class="input" id="lf_tags" value="' + esc(article.tags) + '" placeholder="кража вор"></div>' +
+      '</div>' +
+      '<div class="form-group"><label>Глава</label><input class="input" id="lf_chapter" list="lawChapters" value="' + esc(article.chapter || "") + '" placeholder="Выберите или введите"></div>' +
+      '<datalist id="lawChapters">' + options + '</datalist>' +
+      '<div style="margin:.5rem 0"><strong>Части статьи</strong> <button class="btn btn-ghost" id="addPartBtn" style="width:auto;padding:.3rem .7rem;font-size:.78rem">+ Добавить часть</button></div>' +
+      '<div id="partsContainer">' + partsHtml + '</div>' +
+      '<div class="admin-toolbar">' +
+        '<button class="btn" id="lf_save" style="width:auto;padding:.7rem 1.2rem">Сохранить</button>' +
+        '<button class="btn btn-ghost" id="lf_cancel" style="width:auto;padding:.7rem 1.2rem">Отмена</button>' +
+      '</div>';
+
+    document.getElementById("lf_cancel").addEventListener("click", function () {
+      lawEditor.hidden = true;
+      editingLawArticle = null;
+    });
+
+    document.getElementById("addPartBtn").addEventListener("click", function () {
+      var box = document.getElementById("partsContainer");
+      box.insertAdjacentHTML("beforeend", buildPartRow());
+    });
+
+    document.getElementById("lf_save").addEventListener("click", function () {
+      var num = document.getElementById("lf_num").value.trim();
+      var title = document.getElementById("lf_title").value.trim();
+      var tags = document.getElementById("lf_tags").value.trim();
+      var chapter = document.getElementById("lf_chapter").value.trim();
+      if (!num) { window.showToast("Введите номер статьи"); return; }
+      if (!title) { window.showToast("Введите название"); return; }
+      if (!chapter) { window.showToast("Укажите главу"); return; }
+
+      // Collect parts
+      var partRows = document.querySelectorAll("#partsContainer .part-row");
+      var parts = [];
+      partRows.forEach(function (row) {
+        var p = {};
+        row.querySelectorAll("input[data-p]").forEach(function (inp) {
+          var key = inp.dataset.p;
+          if (inp.type === "checkbox") {
+            p[key] = inp.checked ? true : undefined;
+          } else {
+            var v = inp.value.trim();
+            if (["years","ymin","fine","stars","time","arrest"].indexOf(key) !== -1) {
+              p[key] = v ? parseInt(v) : undefined;
+            } else {
+              p[key] = v || undefined;
+            }
+          }
+        });
+        if (p.num || p.desc) { parts.push(p); }
+      });
+
+      var articleData = { num: num, title: title, tags: tags, parts: parts, chapter: chapter };
+      var oldNum = isNew ? null : editingLawArticle.oldNum;
+      try {
+        window.LawStore.upsertArticle(lawCode, chapter, articleData, oldNum);
+        window.showToast(isNew ? "Статья добавлена" : "Статья обновлена");
+        lawEditor.hidden = true;
+        editingLawArticle = null;
+        renderLawAdmin();
+      } catch (err) { window.showToast(err.message); }
+    });
+  }
+
+  function renderLawAdmin() {
+    lawAdminList.innerHTML = '<div class="catalog-empty">Загрузка...</div>';
+    var items = window.LawStore.listArticles(lawCode);
+    if (!items.length) {
+      lawAdminList.innerHTML = '<div class="catalog-empty">Нет статей</div>';
+      return;
+    }
+
+    // Group by chapter
+    var byChapter = {};
+    items.forEach(function (item) {
+      if (!byChapter[item.chapter]) byChapter[item.chapter] = [];
+      byChapter[item.chapter].push(item);
+    });
+
+    var html = "";
+    Object.keys(byChapter).forEach(function (ch) {
+      html += '<div class="law-admin-chapter">' +
+        '<div class="law-admin-chapter-title">' + esc(ch) + '</div>' +
+        '<div class="law-admin-articles">';
+      byChapter[ch].forEach(function (item) {
+        var a = item.article;
+        var partCount = (a.parts || []).length;
+        html += '<div class="law-admin-item">' +
+          '<div class="law-admin-item-head">' +
+            '<span class="law-article-num ' + lawCode + '">' + esc(a.num) + '</span>' +
+            '<span class="law-article-title">' + esc(a.title) + '</span>' +
+            '<span style="color:var(--muted);font-size:.78rem;margin-left:.5rem">' + partCount + ' ч.</span>' +
+          '</div>' +
+          '<div class="law-admin-item-actions">' +
+            '<button class="icon-btn" data-editlaw="' + esc(a.num) + '" title="Редактировать">✏️</button>' +
+            '<button class="icon-btn danger" data-dellaw="' + esc(a.num) + '" title="Удалить">🗑️</button>' +
+          '</div>' +
+        '</div>';
+      });
+      html += '</div></div>';
+    });
+
+    lawAdminList.innerHTML = html;
+
+    // edit
+    lawAdminList.querySelectorAll("[data-editlaw]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var art = window.LawStore.findArticle(lawCode, this.dataset.editlaw);
+        if (!art) return;
+        editingLawArticle = { code: lawCode, oldNum: art.article.num };
+        lawForm(art.article);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+
+    // delete
+    lawAdminList.querySelectorAll("[data-dellaw]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (!confirm("Удалить статью " + this.dataset.dellaw + "?")) return;
+        try {
+          window.LawStore.removeArticle(lawCode, this.dataset.dellaw);
+          window.showToast("Статья удалена");
+          renderLawAdmin();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+
+    // badge
+    document.getElementById("lawEditBadge").hidden = !window.LawStore.isEdited();
+  }
+
+  // Code tabs
+  document.querySelectorAll("#lawCodeTabs .tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("#lawCodeTabs .tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      this.classList.add("active");
+      lawCode = this.dataset.code;
+      renderLawAdmin();
+    });
+  });
+
+  document.getElementById("addLawBtn").addEventListener("click", function () {
+    editingLawArticle = null;
+    lawForm(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  document.getElementById("resetLawsBtn").addEventListener("click", function () {
+    if (!confirm("Сбросить все изменения в законах к базовому набору?")) return;
+    window.LawStore.reset();
+    window.showToast("Законы сброшены");
+    renderLawAdmin();
+  });
+
   // ---------- init ----------
   Auth.init().then(function () {
     buildAuthWidget();
     if (checkAccess()) {
       renderNews();
+      renderLawAdmin();
       renderUsers();
     }
   });
