@@ -33,6 +33,7 @@
       <input type="text" id="lawSearch" placeholder="Поиск: 158, кража, задержание, обыск…" autocomplete="off">
       <div class="search-box-actions">
         <button class="btn btn-ghost" id="randomLawBtn" style="width:auto;padding:.5rem 1rem;font-size:.82rem">🎲 Случайная статья</button>
+        <button class="btn btn-ghost" id="proposeLawBtn" style="width:auto;padding:.5rem 1rem;font-size:.82rem">✍️ Предложить закон</button>
       </div>
     </div>
   </section>
@@ -51,6 +52,57 @@
     <button class="modal-close" id="modalClose">&times;</button>
     <h2 id="modalTitle"></h2>
     <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Law proposal modal -->
+<div class="modal-overlay" id="proposeOverlay">
+  <div class="modal">
+    <button class="modal-close" id="proposeClose">&times;</button>
+    <h2>✍️ Предложить закон</h2>
+    <p style="color:var(--muted);font-size:.85rem;margin:.3rem 0 1rem">
+      Предложение появится в кодексе после проверки редакцией
+    </p>
+    <div class="modal-body">
+      <div class="admin-row">
+        <div class="form-group">
+          <label for="pl_code">Кодекс</label>
+          <select class="input" id="pl_code">
+            <option value="uk">УК РФ</option>
+            <option value="koap">КоАП РФ</option>
+            <option value="upk">УПК РФ</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="pl_num">Номер статьи *</label>
+          <input class="input" id="pl_num" placeholder="напр. 207.1" autocomplete="off">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="pl_title">Название *</label>
+        <input class="input" id="pl_title" placeholder="напр. Клевета" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="pl_chapter">Глава / раздел *</label>
+        <input class="input" id="pl_chapter" placeholder="напр. Против собственности" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label for="pl_desc">Описание нарушения *</label>
+        <textarea class="input" id="pl_desc" rows="3" placeholder="Что считается нарушением…"></textarea>
+      </div>
+      <div class="admin-row">
+        <div class="form-group">
+          <label for="pl_penalty">Наказание / срок</label>
+          <input class="input" id="pl_penalty" placeholder="напр. до 5 лет / штраф 500000 ₽" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="pl_tags">Теги для поиска</label>
+          <input class="input" id="pl_tags" placeholder="напр. клевета оскорбление" autocomplete="off">
+        </div>
+      </div>
+      <p class="form-msg" id="proposeMsg"></p>
+      <button class="btn" id="proposeSubmit">Отправить на модерацию</button>
+    </div>
   </div>
 </div>
 
@@ -201,6 +253,56 @@
   window.addEventListener('laws:changed', function () {
     updateStats();
     render(document.getElementById('lawSearch').value);
+  });
+
+  // ---------- law proposal ----------
+  const proposeOverlay = document.getElementById('proposeOverlay');
+
+  function openPropose() {
+    if (!window.Auth.isLoggedIn()) {
+      window.showToast('Войдите в аккаунт, чтобы предложить закон');
+      location.href = "account.html";
+      return;
+    }
+    proposeOverlay.classList.add('active');
+  }
+
+  document.getElementById('proposeLawBtn').addEventListener('click', openPropose);
+  document.getElementById('proposeClose').addEventListener('click', () => proposeOverlay.classList.remove('active'));
+  proposeOverlay.addEventListener('click', e => { if (e.target === proposeOverlay) proposeOverlay.classList.remove('active'); });
+
+  document.getElementById('proposeSubmit').addEventListener('click', async function () {
+    const msg = document.getElementById('proposeMsg');
+    msg.textContent = "";
+    msg.classList.remove("ok");
+    const item = {
+      code: document.getElementById('pl_code').value,
+      num: document.getElementById('pl_num').value.trim(),
+      title: document.getElementById('pl_title').value.trim(),
+      chapter: document.getElementById('pl_chapter').value.trim(),
+      description: document.getElementById('pl_desc').value.trim(),
+      penalty: document.getElementById('pl_penalty').value.trim(),
+      tags: document.getElementById('pl_tags').value.trim(),
+    };
+    if (!item.num || !item.title || !item.chapter || !item.description) {
+      msg.textContent = "Заполните обязательные поля (отмечены *)";
+      return;
+    }
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = "Отправка…";
+    try {
+      await window.LawStore.suggestions.add(item);
+      msg.textContent = "Отправлено! Редакция проверит предложение.";
+      msg.classList.add("ok");
+      ['pl_num','pl_title','pl_chapter','pl_desc','pl_penalty','pl_tags'].forEach(id => document.getElementById(id).value = "");
+      window.showToast("Предложение отправлено на модерацию");
+      setTimeout(() => proposeOverlay.classList.remove('active'), 1200);
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+    btn.disabled = false;
+    btn.textContent = "Отправить на модерацию";
   });
 
   updateStats();

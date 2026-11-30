@@ -122,5 +122,97 @@
     },
   };
 
+  // ---------- user suggestions (law proposals, moderated by the team) ----------
+  var SUG_KEY = "mm_law_suggestions";
+
+  function readSugs() {
+    try { return JSON.parse(localStorage.getItem(SUG_KEY)) || []; } catch (e) { return []; }
+  }
+  function writeSugs(list) {
+    localStorage.setItem(SUG_KEY, JSON.stringify(list));
+    window.dispatchEvent(new CustomEvent("laws:suggestions"));
+  }
+
+  // Supabase client via Auth (falls back to localStorage when no backend).
+  function backend() {
+    return (window.Auth && window.Auth.hasBackend && window.Auth.hasBackend()) ? window.Auth.client() : null;
+  }
+
+  var Suggestions = {
+    // status: undefined = all, or "pending" / "approved" / "rejected"
+    list: async function (status) {
+      var c = backend();
+      if (c) {
+        var q = c.from("law_suggestions").select("*").order("created_at", { ascending: false });
+        if (status) q = q.eq("status", status);
+        var res = await q;
+        if (res.error) throw new Error(res.error.message);
+        return res.data || [];
+      }
+      var all = readSugs();
+      return status ? all.filter(function (s) { return s.status === status; }) : all;
+    },
+
+    add: async function (item) {
+      if (!window.Auth || !window.Auth.isLoggedIn()) {
+        throw new Error("Войдите в аккаунт, чтобы предложить закон");
+      }
+      var user = window.Auth.current() || {};
+      var c = backend();
+      if (c) {
+        var res = await c.from("law_suggestions").insert([{
+          user_id: user.id,
+          username: user.username || "user",
+          code: item.code,
+          num: item.num,
+          title: item.title,
+          tags: item.tags || "",
+          chapter: item.chapter,
+          description: item.description,
+          penalty: item.penalty || "",
+          status: "pending",
+        }]).select();
+        if (res.error) throw new Error(res.error.message);
+        return res.data[0];
+      }
+      var sug = Object.assign({
+        id: "loc_" + Date.now() + "_" + Math.floor(Math.random() * 1e4),
+        username: user.username || "user",
+        status: "pending",
+        created_at: new Date().toISOString(),
+      }, item);
+      var list = readSugs();
+      list.unshift(sug);
+      writeSugs(list);
+      return sug;
+    },
+
+    setStatus: async function (id, status) {
+      var c = backend();
+      if (c) {
+        var res = await c.from("law_suggestions").update({ status: status }).eq("id", id);
+        if (res.error) throw new Error(res.error.message);
+        return true;
+      }
+      var s = readSugs();
+      var k = s.findIndex(function (x) { return x.id === id; });
+      if (k >= 0) { s[k].status = status; writeSugs(s); }
+      return true;
+    },
+
+    remove: async function (id) {
+      var c = backend();
+      if (c) {
+        var res = await c.from("law_suggestions").delete().eq("id", id);
+        if (res.error) throw new Error(res.error.message);
+        return true;
+      }
+      writeSugs(readSugs().filter(function (x) { return x.id !== id; }));
+      return true;
+    },
+  };
+
+  LawStore.suggestions = Suggestions;
+
   window.LawStore = LawStore;
 })();

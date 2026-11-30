@@ -471,6 +471,8 @@
     permissions() { return PERMISSIONS.slice(); },
     ranks() { return { ...RANKS }; },
     rankOf(access, perms) { return rankOf(access, perms); },
+    hasBackend() { return IS_SUPABASE && !!supabaseClient; },
+    client() { return supabaseClient; },
 
     // ---------- admin: user management ----------
     async listUsers() {

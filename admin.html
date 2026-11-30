@@ -75,6 +75,16 @@
         <button class="tab-btn" data-code="koap">КоАП РФ</button>
         <button class="tab-btn" data-code="upk">УПК РФ</button>
       </div>
+
+      <!-- User law proposals (moderation) -->
+      <div id="suggestionsWrap" hidden>
+        <div class="suggestions-head">
+          <h3>📥 Предложения пользователей</h3>
+          <span class="sugg-count" id="suggCount">0</span>
+        </div>
+        <div id="suggestionsList"></div>
+      </div>
+
       <div id="lawEditor" class="admin-editor" hidden></div>
       <div id="lawAdminList" class="admin-list"></div>
     </section>
@@ -552,12 +562,85 @@
     renderLawAdmin();
   });
 
+  // ---------- suggestions moderation ----------
+  var suggestionsWrap = document.getElementById("suggestionsWrap");
+  var suggestionsList = document.getElementById("suggestionsList");
+  var suggCache = [];
+  var CODE_LABELS = { uk: "УК РФ", koap: "КоАП РФ", upk: "УПК РФ" };
+
+  async function renderSuggestions() {
+    try {
+      suggCache = await window.LawStore.suggestions.list("pending");
+    } catch (err) {
+      suggestionsWrap.hidden = true;
+      return;
+    }
+    if (!suggCache.length) {
+      suggestionsWrap.hidden = true;
+      return;
+    }
+    suggestionsWrap.hidden = false;
+    document.getElementById("suggCount").textContent = suggCache.length;
+
+    suggestionsList.innerHTML = suggCache.map(function (s) {
+      return '<div class="sugg-card">' +
+        '<div class="sugg-head">' +
+          '<span class="law-article-num ' + esc(s.code) + '">' + esc(s.num) + '</span>' +
+          '<strong>' + esc(s.title) + '</strong>' +
+          '<span class="sugg-meta">' + esc(CODE_LABELS[s.code] || s.code) +
+            ' · ' + esc(s.chapter) + ' · от <b>' + esc(s.username) + '</b> · ' + fmtDate(s.created_at ? Date.parse(s.created_at) : null) + '</span>' +
+        '</div>' +
+        '<div class="sugg-body">' + esc(s.description) +
+          (s.penalty ? ' <i class="law-note">(' + esc(s.penalty) + ')</i>' : '') +
+        '</div>' +
+        (s.tags ? '<div class="sugg-tags">теги: ' + esc(s.tags) + '</div>' : '') +
+        '<div class="sugg-actions">' +
+          '<button class="btn" data-approve="' + esc(s.id) + '">✓ Принять в кодекс</button>' +
+          '<button class="btn btn-ghost danger" data-reject="' + esc(s.id) + '">✗ Отклонить</button>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    suggestionsList.querySelectorAll("[data-approve]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var s = suggCache.find(function (x) { return String(x.id) === b.dataset.approve; });
+        if (!s) return;
+        if (!confirm("Добавить статью «" + s.num + " " + s.title + "» в " + (CODE_LABELS[s.code] || s.code) + "?")) return;
+        try {
+          var part = { num: String(s.num), desc: s.description };
+          if (s.penalty) part.note = s.penalty;
+          window.LawStore.upsertArticle(s.code, s.chapter, {
+            num: String(s.num), title: s.title, tags: s.tags || "", parts: [part],
+          }, null);
+          await window.LawStore.suggestions.setStatus(s.id, "approved");
+          window.showToast("Статья добавлена в кодекс");
+          renderLawAdmin();
+          renderSuggestions();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+
+    suggestionsList.querySelectorAll("[data-reject]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var s = suggCache.find(function (x) { return String(x.id) === b.dataset.reject; });
+        if (!s) return;
+        if (!confirm("Отклонить предложение «" + s.title + "»?")) return;
+        try {
+          await window.LawStore.suggestions.setStatus(s.id, "rejected");
+          window.showToast("Предложение отклонено");
+          renderSuggestions();
+        } catch (err) { window.showToast(err.message); }
+      });
+    });
+  }
+
   // ---------- init ----------
   Auth.init().then(function () {
     buildAuthWidget();
     if (checkAccess()) {
       renderNews();
       renderLawAdmin();
+      renderSuggestions();
       renderUsers();
     }
   });

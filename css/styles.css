@@ -1652,3 +1652,47 @@ img { max-width: 100%; display: block; }
   font-weight: 600;
   opacity: 0.9;
 }
+
+/* ==========================================================================
+   Law suggestions (moderation + proposal)
+   ========================================================================== */
+.suggestions-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1rem 0 0.75rem;
+}
+.suggestions-head h3 { margin: 0; font-size: 1.05rem; }
+.sugg-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.sugg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-2);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.7rem;
+}
+.sugg-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.sugg-meta { color: var(--muted); font-size: 0.78rem; }
+.sugg-body { margin: 0.5rem 0 0.2rem; font-size: 0.92rem; line-height: 1.5; }
+.sugg-tags { color: var(--muted); font-size: 0.75rem; }
+.sugg-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; flex-wrap: wrap; }
+.sugg-actions .btn { width: auto; padding: 0.45rem 0.95rem; font-size: 0.82rem; }
+.sugg-actions .btn.danger { border-color: rgba(255,92,122,0.45); color: #ff5c7a; }
+.sugg-actions .btn.danger:hover { background: rgba(255,92,122,0.12); }
