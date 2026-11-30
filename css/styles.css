@@ -207,6 +207,61 @@ img { max-width: 100%; display: block; }
 }
 
 /* ==========================================================================
+   Page hero with background image
+   ========================================================================== */
+.page-hero {
+  position: relative;
+  padding: 3.5rem 1.5rem 2.5rem;
+  margin: -2.5rem -1.25rem 2rem;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  overflow: hidden;
+  background-size: cover;
+  background-position: center 30%;
+  background-repeat: no-repeat;
+  isolation: isolate;
+}
+.page-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(11,13,20,0.25) 0%, rgba(11,13,20,0.55) 45%, rgba(11,13,20,0.95) 100%),
+    linear-gradient(90deg, rgba(11,13,20,0.7) 0%, rgba(11,13,20,0.15) 50%, rgba(11,13,20,0.7) 100%);
+  z-index: -1;
+}
+.page-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(124,92,255,0.18), transparent 70%);
+  z-index: -1;
+  pointer-events: none;
+}
+.page-hero .section-title {
+  margin-bottom: 0.5rem;
+  text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+}
+.page-hero p {
+  color: #d7deea;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.7);
+  max-width: 720px;
+}
+.page-hero .search-box { margin-top: 1.5rem; }
+.page-hero .search-box input {
+  background: rgba(21,25,36,0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255,255,255,0.12);
+}
+.page-hero .search-box input:focus {
+  background: rgba(21,25,36,0.9);
+  border-color: rgba(124,92,255,0.6);
+}
+@media (max-width: 640px) {
+  .page-hero { margin: -2rem -1rem 1.5rem; padding: 2.5rem 1rem 2rem; border-radius: 0 0 16px 16px; }
+}
+
+/* ==========================================================================
    Hero
    ========================================================================== */
 
@@ -1363,3 +1418,55 @@ img { max-width: 100%; display: block; }
   .user-card-actions { justify-content: center; }
   .user-card-perms { justify-content: center; }
 }
+
+/* ==========================================================================
+   Page-hero overrides (must be after .hero rules)
+   ========================================================================== */
+.hero.page-hero {
+  text-align: center;
+  padding: 4rem 1.5rem 3rem;
+  margin: -2.5rem -1.25rem 2rem;
+}
+.hero.page-hero::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  transform: none;
+  background:
+    linear-gradient(180deg, rgba(11,13,20,0.3) 0%, rgba(11,13,20,0.55) 45%, rgba(11,13,20,0.95) 100%),
+    linear-gradient(90deg, rgba(11,13,20,0.7) 0%, rgba(11,13,20,0.15) 50%, rgba(11,13,20,0.7) 100%);
+  filter: none;
+  animation: none;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero.page-hero h1 {
+  text-shadow: 0 4px 24px rgba(0,0,0,0.75);
+}
+.hero.page-hero p {
+  color: #d7deea;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.75);
+}
+.hero.page-hero .search-box input {
+  background: rgba(21,25,36,0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255,255,255,0.12);
+}
+.hero.page-hero .search-box input:focus {
+  background: rgba(21,25,36,0.9);
+  border-color: rgba(124,92,255,0.6);
+}
+@media (max-width: 640px) {
+  .hero.page-hero { margin: -2rem -1rem 1.5rem; padding: 3rem 1rem 2rem; }
+}
+
+/* ==========================================================================
+   Page hero variants (background images)
+   ========================================================================== */
+.page-hero.bg-justice  { background-image: url('../assets/images/justice-female.png'); }
+.page-hero.bg-kremlin  { background-image: url('../assets/images/kremlin-tower.png'); }
