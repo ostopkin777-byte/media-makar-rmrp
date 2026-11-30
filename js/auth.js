@@ -1,4 +1,4 @@
-// MEDIA MAKAR — client-side account system
+﻿// MEDIA MAKAR — client-side account system
 // Supports two modes:
 //   1. Local (localStorage) — default, works without a server.
 //   2. Supabase — when config.js has supabaseUrl + supabaseAnonKey filled in.
@@ -600,12 +600,12 @@
         ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
         : '';
       const roleText = showRole
-        ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escHtml(role.name) + '</span>'
+        ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escapeHtml(role.name) + '</span>'
         : '';
       slot.innerHTML =
         '<a class="auth-user" href="account.html">' +
-        '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escHtml(initial) + "</span>" +
-        '<span class="auth-name">' + escHtml(p.username) + rankBadge + roleText + "</span>" +
+        '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
+        '<span class="auth-name">' + escapeHtml(p.username) + rankBadge + roleText + "</span>" +
         "</a>";
     } else {
       const user = getCurrentLocalUser();
@@ -618,12 +618,12 @@
           ? ' <span class="auth-rank-badge" style="color:' + rank.color + ';text-shadow:0 0 8px ' + rank.glow + '">★ ' + rank.label + '</span>'
           : '';
         const roleText = showRole
-          ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escHtml(role.name) + '</span>'
+          ? ' <span class="auth-role-text" style="color:' + role.color + ';margin-left:.3rem">' + role.icon + ' ' + escapeHtml(role.name) + '</span>'
           : '';
         slot.innerHTML =
-          '<a class="auth-user" href="account.html" title="' + escHtml(role.name) + ' · Мой профиль">' +
-          '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escHtml(initial) + "</span>" +
-          '<span class="auth-name">' + escHtml(user.username) + rankBadge + roleText + "</span>" +
+          '<a class="auth-user" href="account.html" title="' + escapeHtml(role.name) + ' · Мой профиль">' +
+          '<span class="avatar" style="box-shadow:0 0 14px ' + rank.glow + '">' + escapeHtml(initial) + "</span>" +
+          '<span class="auth-name">' + escapeHtml(user.username) + rankBadge + roleText + "</span>" +
           '<span class="auth-role-dot" style="background:' + role.color + '"></span>' +
           "</a>";
       } else {
